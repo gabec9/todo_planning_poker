@@ -7,7 +7,110 @@ const app = express();
 const fib = [0, 1, 2, 3, 5, 8, 13, 21, 40];
 app.use(express.json());
 
-// TODO(Q1/API-9): Serve one list to the client via GET /api/config
+// -- HELPER FUNCTIONS --
+function identityKey(user, clientId) {
+  return clientId ? `${user}::${clientId}` : user;
+}
+
+function ensureProject(project) {
+  project.users ??= {};
+
+  project.session ??= {
+    status: "idle",
+    currentTaskId: null,
+    round: 1,
+    startedAt: null,
+    version: 0,
+    coffee: null,
+  };
+
+  project.session.version ??= 0;
+  project.session.round ??= 1;
+
+  for (const [name, user] of Object.entries(project.users)) {
+    user.joinSeq ??= 0;
+    user.joinedAt ??= user.lastSeen ?? new Date().toISOString();
+  }
+
+  return project;
+}
+
+function activeParticipants(project) {
+  const now = Date.now();
+
+  return Object.entries(project.users || {})
+    .filter(([, user]) => {
+      if (user.leftAt) return false;
+
+      return user.lastSeen &&
+        now - Date.parse(user.lastSeen) < ONLINE_WINDOW_MS;
+    })
+    .sort((a, b) =>
+      a[1].joinSeq - b[1].joinSeq
+    );
+}
+
+function hostOf(project) {
+  const active = activeParticipants(project);
+  return active.length ? active[0][0] : null;
+}
+
+function currentTask(project) {
+  const id = project.session?.currentTaskId;
+  return project.tasks.find(t => t.id === id) || null;
+}
+
+function bumpVersion(project) {
+  project.session.version = (project.session.version || 0) + 1;
+}
+
+function resetInactiveSession(project) {
+  if (activeParticipants(project).length > 0) return false;
+
+  if (project.session.status !== "idle") {
+    project.session.status = "idle";
+    project.session.currentTaskId = null;
+    project.session.startedAt = null;
+    project.session.coffee = null;
+    bumpVersion(project);
+    return true;
+  }
+
+  return false;
+}
+
+function nearestCard(value) {
+  return fib.reduce((best, card) =>
+    Math.abs(card - value) < Math.abs(best - value)
+      ? card
+      : best
+  );
+}
+
+function voteResults(task) {
+  const votes = task.votes || {};
+  const values = Object.values(votes);
+  const counts = {};
+
+  for (const card of fib) {
+    counts[card] = 0;
+  }
+
+  for (const value of values) {
+    counts[value] = (counts[value] || 0) + 1;
+  }
+
+  const average = values.length
+    ? values.reduce((sum, value) => sum + value, 0) / values.length
+    : null;
+
+  return {
+    average,
+    distribution: counts,
+    voteCount: values.length,
+  };
+}
+
 // Return null, a valid Fibonacci number, or undefined
 function parseEffort(v) {
   if (v === null || v === undefined || v === "") return null;
