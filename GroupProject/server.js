@@ -132,6 +132,8 @@ function requireProject(req, res, next) {
   if (!key || !data.projects[key]) return res.status(401).json({ error: "Unknown project" });
   req.projectKey = key;
   req.user = (req.get("x-user") || "").trim();
+  req.userKey = identityKey(req.user, req.clientId);
+  req.project = ensureProject(data.projects[key]);
   next();
 }
 
