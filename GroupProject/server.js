@@ -192,24 +192,41 @@ app.post("/api/projects", (req, res) => {
 const ONLINE_WINDOW_MS = 30 * 1000;
 
 app.get("/api/project", requireProject, (req, res) => {
-  const project = db.read().projects[req.projectKey];
-  const now = Date.now();
+  const data = db.read();
+  const project = ensureProject(data.projects[req.projectKey]);
 
-  const online = Object.entries(project.users || {})
-    .filter(([, u]) => now - Date.parse(u.lastSeen) < ONLINE_WINDOW_MS)
-    .map(([name]) => name);
-  if (req.user && !online.includes(req.user)) online.push(req.user);
+  resetInactiveSession(project);
 
-  const tasks = project.tasks.map(({ votes = {}, revealed = false, ...t }) => ({
-    ...t,
-    revealed,
-    votedBy: Object.keys(votes),
-    myVote: votes[req.user] ?? null,
-    ...(revealed ? { votes } : {}),
-  }));
+  const online = activeParticipants(project)
+    .map(([key, user]) => ({
+      name: user.name || key,
+      clientId: user.clientId || null,
+    }));
 
-  // TODO(API-2): also return a session summary { status, host, currentTaskId } so board buttons can say "Join vote" vs "Revote"
-  res.json({ ...project, tasks, online });
+  const tasks = project.tasks.map(
+    ({ votes = {}, revealed = false, ...task }) => ({
+      ...task,
+      revealed,
+      votedBy: Object.keys(votes),
+      myVote: votes[req.userKey] ?? null,
+      ...(revealed ? { votes } : {}),
+    })
+  );
+
+  const host = hostOf(project);
+
+  db.write(data);
+
+  res.json({
+    ...project,
+    tasks,
+    online: online.map(u => u.name),
+    session: {
+      ...project.session,
+      host,
+      isHost: host === req.userKey,
+    },
+  });
 });
 
 app.post("/api/tasks", requireProject, (req, res) => {
