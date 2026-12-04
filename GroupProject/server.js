@@ -231,14 +231,20 @@ app.get("/api/project", requireProject, (req, res) => {
 
 app.post("/api/tasks", requireProject, (req, res) => {
   const text = (req.body.task || "").trim();
-  if (!text) return res.status(400).json({ error: "Task text required" });
+  if (!text) {
+    return res.status(400).json({ error: "Task text required" });
+  }
 
   const effort = parseEffort(req.body.effort);
+
   if (effort === undefined) {
-    return res.status(400).json({ error: `Effort must be one of ${fib.join(", ")}` });
+    return res.status(400).json({
+      error: `Effort must be one of ${fib.join(", ")}`,
+    });
   }
 
   const data = db.read();
+  const project = ensureProject(data.projects[req.projectKey]);
   const task = {
     id: Date.now().toString(36),
     task: text,
@@ -250,25 +256,41 @@ app.post("/api/tasks", requireProject, (req, res) => {
     completedAt: null,
     votes: {},
     revealed: false,
+    history: [],
   };
-  data.projects[req.projectKey].tasks.push(task);
+
+  project.tasks.push(task);
   db.write(data);
   res.status(201).json(task);
 });
 
 app.patch("/api/tasks/:id", requireProject, (req, res) => {
   const data = db.read();
-  const task = data.projects[req.projectKey].tasks.find(t => t.id === req.params.id);
-  if (!task) return res.status(404).json({ error: "Task not found" });
+  const task = data.projects[req.projectKey].tasks.find(
+    t => t.id === req.params.id
+  );
 
-  for (const f of ["task", "note", "assignee"]) if (f in req.body) task[f] = req.body[f];
-  if ("userStories" in req.body) task.userStories = String(req.body.userStories);
+  if (!task) {
+    return res.status(404).json({ error: "Task not found" });
+  }
+
+  for (const field of ["task", "note", "assignee"]) {
+    if (field in req.body) task[field] = req.body[field];
+  }
+
+  if ("userStories" in req.body) {
+    task.userStories = String(req.body.userStories);
+  }
 
   if ("effort" in req.body) {
     const effort = parseEffort(req.body.effort);
+
     if (effort === undefined) {
-      return res.status(400).json({ error: `Effort must be one of ${fib.join(", ")}` });
+      return res.status(400).json({
+        error: `Effort must be one of ${fib.join(", ")}`,
+      });
     }
+
     task.effort = effort;
   }
 
@@ -282,13 +304,20 @@ app.patch("/api/tasks/:id", requireProject, (req, res) => {
       task.status = "todo";
       task.completedAt = null;
     } else {
-      return res.status(400).json({ error: 'Status must be "todo" or "done"' });
+      return res.status(400).json({
+        error: 'Status must be "todo" or "done"',
+      });
     }
   }
 
-  if (!String(task.task).trim()) return res.status(400).json({ error: "Task text required" });
+  if (!String(task.task).trim()) {
+    return res.status(400).json({ error: "Task text required" });
+  }
+
   if (task.status === "done" && !task.assignee) {
-    return res.status(400).json({ error: "Assign the task before marking it done" });
+    return res.status(400).json({
+      error: "Assign the task before marking it done",
+    });
   }
 
   db.write(data);
