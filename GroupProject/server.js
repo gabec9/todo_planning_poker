@@ -5,6 +5,11 @@ const db = require("./db");
 
 const app = express();
 const fib = [0, 1, 2, 3, 5, 8, 13, 21, 40, 100];
+const ONLINE_WINDOW_MS = 30 * 1000;
+const REJOIN_GRACE_MS = 15 * 1000;
+
+app.use(express.json());
+
 // TODO(Q1/API-9): Figma shows 9 vote cards, this list has 10 - decide, then serve one list to the client via GET /api/config
 // Return null, a valid Fibonacci number, or undefined
 function parseEffort(v) {
