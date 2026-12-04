@@ -124,8 +124,6 @@ app.use(express.static(path.join(__dirname, "public"))); // absolute path: works
 
 // "Auth": project name is the only gate. Client sends x-project and x-user headers.
 // TODO: replace with real sessions/cookies + passwords/invite codes later.
-// TODO(LOBBY-10): also read an x-client id (per-tab) so two people with the same name do not collide
-// TODO(API-7): requireHost middleware (host = earliest-joined active participant; see docs/LOBBY_AND_GAME_FLOW.md) - advisory until real sessions exist
 function requireProject(req, res, next) {
   const key = db.keyOf(req.get("x-project"));
   const data = db.read();
@@ -134,6 +132,17 @@ function requireProject(req, res, next) {
   req.user = (req.get("x-user") || "").trim();
   req.userKey = identityKey(req.user, req.clientId);
   req.project = ensureProject(data.projects[key]);
+  next();
+}
+
+// Host-only middleware: always calculated from active participants and join order.
+function requireHost(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({ error: "User name required" });
+  }
+  if (hostOf(req.project) !== req.userKey) {
+    return res.status(403).json({ error: "Host permission required" });
+  }
   next();
 }
 
