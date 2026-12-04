@@ -7,6 +7,13 @@ const app = express();
 const fib = [0, 1, 2, 3, 5, 8, 13, 21, 40];
 app.use(express.json());
 
+// Return null, a valid Fibonacci number, or undefined
+function parseEffort(v) {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return fib.includes(n) ? n : undefined;
+}
+
 // -- HELPER FUNCTIONS --
 function identityKey(user, clientId) {
   return clientId ? `${user}::${clientId}` : user;
@@ -109,13 +116,6 @@ function voteResults(task) {
     distribution: counts,
     voteCount: values.length,
   };
-}
-
-// Return null, a valid Fibonacci number, or undefined
-function parseEffort(v) {
-  if (v === null || v === undefined || v === "") return null;
-  const n = Number(v);
-  return fib.includes(n) ? n : undefined;
 }
 
 // Launching the app (/) lands on the home page
