@@ -166,7 +166,21 @@ app.post("/api/projects", (req, res) => {
   if (!key) return res.status(400).json({ error: "Name required" });
   const data = db.read();
   if (data.projects[key]) return res.status(409).json({ error: "Project already exists" });
-  data.projects[key] = { name, note: "", tasks: [] };
+  data.projects[key] = {
+    name,
+    note: "",
+    tasks: [],
+    users: {},
+    session: {
+      status: "idle",
+      currentTaskId: null,
+      round: 1,
+      startedAt: null,
+      version: 0,
+      coffee: null,
+    },
+  };
+
   db.write(data);
   res.status(201).json({ project: name });
 });
