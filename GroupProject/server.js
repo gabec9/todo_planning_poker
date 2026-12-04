@@ -4,13 +4,10 @@ const path = require("path");
 const db = require("./db");
 
 const app = express();
-const fib = [0, 1, 2, 3, 5, 8, 13, 21, 40, 100];
-const ONLINE_WINDOW_MS = 30 * 1000;
-const REJOIN_GRACE_MS = 15 * 1000;
-
+const fib = [0, 1, 2, 3, 5, 8, 13, 21, 40];
 app.use(express.json());
 
-// TODO(Q1/API-9): Figma shows 9 vote cards, this list has 10 - decide, then serve one list to the client via GET /api/config
+// TODO(Q1/API-9): Serve one list to the client via GET /api/config
 // Return null, a valid Fibonacci number, or undefined
 function parseEffort(v) {
   if (v === null || v === undefined || v === "") return null;
@@ -18,7 +15,6 @@ function parseEffort(v) {
   return fib.includes(n) ? n : undefined;
 }
 
-app.use(express.json());
 // Launching the app (/) lands on the home page
 app.get("/", (req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 app.use(express.static(path.join(__dirname, "public"))); // absolute path: works from any cwd
