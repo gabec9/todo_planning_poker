@@ -146,6 +146,11 @@ function requireHost(req, res, next) {
   next();
 }
 
+// ---- API configuration ----
+app.get("/api/config", (req, res) => {
+  res.json({ cards: fib });
+});
+
 // ---- Login / project creation ----
 // Login: project name only (case-insensitive). User name is just a display label.
 app.post("/api/login", (req, res) => {
