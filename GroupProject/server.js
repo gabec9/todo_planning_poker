@@ -325,7 +325,6 @@ app.patch("/api/tasks/:id", requireProject, (req, res) => {
 });
 
 // TODO(VOTE-1): new tasks start un-estimated; the add-task form will stop sending `effort` (keep accepting it for tests/back-compat)
-// TODO(API-3): POST /api/tasks/:id/vote {card}   - participants only, valid card, 409 once revealed
 // TODO(API-4): POST /api/room/reveal   (host, or auto when everyone voted)
 // TODO(API-5): POST /api/room/revote   (host) - clear votes, revealed=false, round++
 // TODO(API-6): POST /api/room/accept {value} (host) - sets task.effort (Q2: snap average to a card), advances to next task
@@ -335,10 +334,23 @@ app.patch("/api/tasks/:id", requireProject, (req, res) => {
 app.delete("/api/tasks/:id", requireProject, (req, res) => {
   const data = db.read();
   const tasks = data.projects[req.projectKey].tasks;
-  const i = tasks.findIndex(t => t.id === req.params.id);
-  if (i == -1) return res.status(404).json({ error: "Task not found" });
+  const index = tasks.findIndex(t => t.id === req.params.id);
 
-  const [removed] = tasks.splice(i, 1);
+  if (index === -1) {
+    return res.status(404).json({ error: "Task not found" });
+  }
+
+  const [removed] = tasks.splice(index, 1);
+
+  // If the deleted task is being voted on, end the current session.
+  const project = data.projects[req.projectKey];
+
+  if (project.session?.currentTaskId === removed.id) {
+    project.session.currentTaskId = null;
+    project.session.status = "lobby";
+    bumpVersion(project);
+  }
+
   db.write(data);
   res.json({ ok: true, id: removed.id });
 });
