@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 210" fill="none" stroke="#1e1e1e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Three people around a table holding cards">
+  <!-- people -->
+  <circle cx="50" cy="38" r="16" fill="#fff"/><path d="M26 108V82a24 24 0 0 1 48 0v26"/>
+  <circle cx="148" cy="24" r="16" fill="#fff"/><path d="M122 96V70a26 26 0 0 1 52 0v26"/>
+  <circle cx="246" cy="38" r="16" fill="#fff"/><path d="M222 108V82a24 24 0 0 1 48 0v26"/>
+  <!-- table -->
+  <ellipse cx="150" cy="140" rx="140" ry="60" fill="#fff"/>
+  <!-- cards on table (one per player) -->
+  <rect x="62" y="110" width="20" height="26" rx="3.5" fill="#fff"/>
+  <rect x="138" y="100" width="20" height="26" rx="3.5" fill="#fff"/>
+  <rect x="216" y="110" width="20" height="26" rx="3.5" fill="#fff"/>
+  <!-- the deck in front -->
+  <rect x="82" y="148" width="22" height="30" rx="3.5" fill="#fff"/>
+  <rect x="110" y="150" width="22" height="30" rx="3.5" fill="#fff"/>
+  <rect x="138" y="150" width="22" height="30" rx="3.5" fill="#fff"/>
+  <rect x="166" y="150" width="22" height="30" rx="3.5" fill="#fff"/>
+  <rect x="194" y="148" width="22" height="30" rx="3.5" fill="#fff"/>
+</svg>

@@ -1,12 +1,189 @@
 <!doctype html>
-<!-- STUB - the planning poker game UI opened by the "Join vote" / "Revote" button. Not implemented.
-     See /TODO.md (VOTE-*) and design/FRAME_MAP.md (frames 04-07, 08, 11, 12). Accept ?task=<id>.
-     TODO(VOTE-6): "Pick your card!", Task Box, player table cards (white = not voted, dark = voted), "Complexity:" card row
-     TODO(VOTE-6): selected card dark + ▲ ; POST /api/tasks/:id/vote {card}
-     TODO(VOTE-7): results - distribution bars, Average, revealed cards (after reveal)
-     TODO(VOTE-8): "Revote?" confirm (host only) -> POST /api/room/revote
-     TODO(VOTE-9): accept result -> POST /api/room/accept {value}; next task or "Tasks Complete!" (frame 08)
-     TODO(VOTE-10): coffee break overlay (frames 11/12)
-     TODO(RT-1): own 1s refresh loop - do NOT reuse board.html's loop (it pauses while inputs are focused)
--->
-<html><head><meta charset="utf-8"><title>Planning Poker</title></head><body></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Planning Poker</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <!-- The planning poker game (Figma frames 04-08, coffee 11/12 via the footer). VOTE-6..9.
+       States: voting (04/05) -> revealed + results (06) -> "Revote?" confirm (07) / accept -> next task ... -> Tasks Complete (08).
+       Own 1s refresh loop (pollRoom) - NOT board.html's loop, which pauses while inputs are focused (VOTE-11). -->
+  <main class="page" id="page">
+    <div class="chips-col" id="players" aria-label="Players in this game"></div>
+    <div id="stage" aria-live="polite"></div>
+    <p class="form-error center" id="err" role="alert"></p>
+  </main>
+
+  <script src="api.js"></script>
+  <script src="js/shell.js"></script>
+  <script>
+    window.PRESENCE_PAGE = true; window.ROOM_PAGE = true;
+    if (!requireSession()) throw new Error("no session");
+    const $ = (id) => document.getElementById(id);
+    const esc = Shell.esc;
+    let poller = null, S = null;            // S = latest room state
+    let pending = null;                     // optimistic vote while the request is in flight
+    let confirmRevote = false, pickFinal = null, lastKey = "", rejoining = false, dismissedFinish = false;
+    Shell.mount({ footer: true, room: true, refreshRoom: () => poller && poller.refresh(), onTasksChanged: () => poller && poller.refresh() });
+
+    function blocked(msg) {
+      if (poller) poller.stop();
+      $("players").innerHTML = "";
+      $("stage").innerHTML = `<div class="outline-box"><h2>Can't join</h2><p>${esc(msg)}</p><a class="btn btn-secondary" href="board.html">Back to the board</a></div>`;
+    }
+    async function join() {
+      try { await api("/api/room/join", "POST"); return true; } catch (e) { blocked(e.message); return false; }
+    }
+    const act = async (path, body) => {
+      $("err").textContent = "";
+      try { await api(path, "POST", body || {}); } catch (e) { $("err").textContent = e.message; }
+      poller.refresh();
+    };
+
+    function onState(s) {
+      S = s;
+      Shell.onRoom(s);
+      if (s.status === "lobby" || s.status === "idle") { go("lobby.html"); return; }
+      if (!s.me.joined) {
+        if (!rejoining) { rejoining = true; join().then((ok) => { rejoining = false; if (ok) poller.refresh(); }); }
+        return;
+      }
+      pending = null;
+      render();
+    }
+
+    function playersHtml() {
+      return S.participants.map((p) => Shell.chip({ name: p.name, you: p.isYou, host: p.isHost })).join("");
+    }
+
+    // The table: everyone in the room, plus anyone who voted and has since left (so results stay complete)
+    function tableHtml() {
+      const names = S.participants.map((p) => p.name);
+      if (S.revealed) for (const n of Object.keys(S.votes)) if (!names.includes(n)) names.push(n);
+      return `<div class="table">${names.map((n) => {
+        const you = n === S.me.name;
+        if (S.revealed) return Shell.tableCard({ name: n, you, state: "revealed", value: S.votes[n] ?? "-" });
+        const p = S.participants.find((x) => x.name === n);
+        const voted = p && (p.voted || (you && pending !== null));
+        return Shell.tableCard({ name: n, you, state: voted ? "voted" : "down" });
+      }).join("")}</div>`;
+    }
+
+    function votingHtml() {
+      const mine = pending !== null ? pending : S.me.vote;
+      const n = S.participants.length;
+      const voted = S.votedCount + (pending !== null && S.me.vote === null ? 1 : 0);
+      const hint = S.me.isHost
+        ? (S.settings.autoReveal ? "Cards flip automatically when everyone has voted. " : "")
+        : (S.settings.autoReveal ? "Cards flip when everyone has voted." : "Waiting for the host to reveal the cards.");
+      return `
+        <h1 class="center" style="font-size:32px">Pick your card!</h1>
+        ${Shell.taskBox(S.currentTask)}
+        ${tableHtml()}
+        <p class="center muted small" style="margin:0 0 4px">${voted} of ${n} voted${S.round > 1 ? " \u00B7 round " + S.round : ""}</p>
+        <div class="center" style="min-height:48px;margin-top:8px">${S.me.isHost
+          ? `<button class="btn btn-primary" id="revealBtn" type="button"${voted ? "" : " disabled"}>Reveal cards</button> <span class="muted small">${hint}</span>`
+          : `<span class="muted small">${hint}</span>`}</div>
+        <div class="complexity"><div class="label">Complexity:</div>
+          <div class="vote-row" role="group" aria-label="Choose a card">${S.cards.map((c) => Shell.voteCard(c, mine === c)).join("")}</div></div>`;
+    }
+
+    function resultsHtml() {
+      const dist = S.distribution, shown = S.cards.filter((c) => dist[c] > 0), max = Math.max(...shown.map((c) => dist[c]));
+      const bars = shown.map((c) => `<div class="bar"><span class="count">${dist[c]}\u00D7</span><div class="fill" style="height:${Math.round((dist[c] / max) * 150)}px"></div><span class="val">${c}</span></div>`).join("");
+      if (pickFinal === null || !S.cards.includes(pickFinal)) pickFinal = S.suggested;
+      const host = S.me.isHost;
+      let actions;
+      if (confirmRevote) {
+        actions = `<div class="outline-box"><h2>Revote?</h2><p class="muted">Everyone's cards are cleared and you vote again.</p>
+          <div class="btn-row"><button class="btn btn-primary" id="revoteYes" type="button">Yes, revote</button><button class="btn btn-secondary" id="revoteNo" type="button">Cancel</button></div></div>`;
+      } else if (host) {
+        actions = `<p class="center muted small" style="margin-bottom:6px">Final estimate (suggested: the card nearest the average)</p>
+          <div class="final-pick" role="group" aria-label="Final estimate">${S.cards.map((c) => Shell.voteCard(c, c === pickFinal, "mini")).join("")}</div>
+          <div class="btn-row"><button class="btn btn-primary" id="acceptBtn" type="button">Accept ${pickFinal}</button><button class="btn btn-secondary" id="revoteBtn" type="button">Revote</button></div>`;
+      } else {
+        actions = `<p class="center muted">Waiting for ${esc(S.host || "the host")} to accept an estimate or call a revote\u2026</p>`;
+      }
+      return `
+        ${Shell.taskBox(S.currentTask)}
+        ${tableHtml()}
+        <section class="panel" aria-label="Results">
+          <h2>Results:</h2>
+          <div class="bars">${bars}<div class="average"><div class="num">${S.average}</div><div class="cap">Average</div>
+            ${S.agreement !== null ? `<div class="cap small">${Math.round(S.agreement * 100)}% agree</div>` : ""}</div></div>
+          ${actions}
+        </section>`;
+    }
+
+    function finishedHtml() {
+      const host = S.me.isHost;
+      return `
+        <div class="card-modal" role="dialog" aria-label="Tasks Complete">
+          <button class="close" type="button" id="finClose" aria-label="Close"><img src="images/icons/close.svg" alt=""></button>
+          <h1>Tasks Complete!</h1>
+          <div class="stack">
+            <a class="btn btn-primary btn-block" href="board.html#summary">View summary</a>
+            <a class="btn btn-secondary btn-block" href="board.html">Back to board</a>
+            <button class="btn btn-secondary btn-block" id="newGame" type="button"${host ? "" : ' disabled title="Only the host can start a new game"'}>New game</button>
+          </div>
+          ${S.tasksLeft ? `<p class="muted small" style="margin-top:16px">${S.tasksLeft} new task${S.tasksLeft === 1 ? "" : "s"} still need an estimate.</p>` : ""}
+        </div>`;
+    }
+
+    function render() {
+      // don't rebuild the page for the same state (keeps focus while the poll is quiet)
+      const key = JSON.stringify([S, pending, confirmRevote, pickFinal]);
+      if (key === lastKey) return;
+      lastKey = key;
+      const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.card : null;
+      const finalFocus = document.activeElement && document.activeElement.closest && document.activeElement.closest(".final-pick");
+
+      $("players").innerHTML = playersHtml();
+      const st = $("stage");
+      if (S.status === "finished") { st.innerHTML = finishedHtml(); wireFinished(); return; }
+      if (!S.currentTask) { st.innerHTML = '<p class="center muted">Loading\u2026</p>'; return; }
+      if (!S.revealed) { confirmRevote = false; pickFinal = null; }
+      st.innerHTML = (S.revealed ? resultsHtml() : votingHtml()) + (S.me.isHost && !S.revealed || S.me.isHost && S.revealed && !confirmRevote
+        ? '<p class="center" style="margin-top:24px"><button class="btn-link" id="endGame" type="button">End game</button></p>' : "");
+      wire();
+      if (focused) { const el = st.querySelector(`.vote-card[data-card="${CSS.escape(focused)}"]`); if (el) el.focus(); }
+      void finalFocus;
+    }
+
+    function wire() {
+      const st = $("stage");
+      st.querySelectorAll(".vote-row .vote-card").forEach((b) => b.onclick = async () => {
+        const card = Number(b.dataset.card);
+        pending = card; render();                     // show it immediately
+        try { await api("/api/tasks/" + S.currentTask.id + "/vote", "POST", { card }); }
+        catch (e) { pending = null; $("err").textContent = e.message; }
+        poller.refresh();
+      });
+      st.querySelectorAll(".final-pick .vote-card").forEach((b) => b.onclick = () => { pickFinal = Number(b.dataset.card); render(); });
+      const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
+      on("revealBtn", () => act("/api/room/reveal"));
+      on("acceptBtn", () => { const v = pickFinal; pickFinal = null; confirmRevote = false; act("/api/room/accept", { value: v }); });
+      on("revoteBtn", () => { confirmRevote = true; render(); });
+      on("revoteNo", () => { confirmRevote = false; render(); });
+      on("revoteYes", () => { confirmRevote = false; act("/api/room/revote"); });
+      on("endGame", () => { if (confirm("End the game for everyone and go back to the waiting room?")) act("/api/room/end"); });
+    }
+    function wireFinished() {
+      $("finClose").onclick = () => go("board.html");
+      $("newGame").onclick = () => act("/api/room/end");     // -> everyone is sent back to the waiting room
+    }
+
+    (async () => {
+      if (await join()) {
+        poller = pollRoom(onState, { onError: (e) => {
+          if (e.status === 401) location.href = "login.html";
+          else if (e.status === 409) blocked(e.message);
+          else $("err").textContent = "Connection problem - retrying\u2026";
+        } });
+      }
+    })();
+  </script>
+</body>
+</html>

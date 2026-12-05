@@ -1,58 +1,89 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Planning Poker - Login</title>
-  <style>
-    body {
-      max-width: 720px;
-      margin: 0 auto;
-      padding: 0 24px;
-      text-align: center;
-      font-family: system-ui, sans-serif;
-    }
-    input, button { margin: 4px; }
-  </style>
+  <title>Planning Poker - Create game</title>
+  <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <!-- TODO(UI-2): restyle to Figma frame 02 Create Game (name + 3 toggles, Q6); separate name-only Join page for invite links (Q8)
-       TODO(LOBBY-10): drop the "anonymous" fallback and reject/suffix duplicate names
-       TODO(LOBBY-1): after create or join, go to lobby.html (not board.html); creator becomes host by being first in -->
-  <h1>Planning Poker</h1>
+  <!-- Figma frame 02 Create Game (name + 3 toggles, Q6) + the existing "join a project" path.
+       Invite links go to join.html (name only). After create or join you land in the waiting room (lobby.html);
+       whoever is first in becomes the host. -->
+  <main class="page" style="max-width:600px">
+    <h1 class="center" style="font-size:32px">Create game</h1>
 
-  <h2>Join a project</h2>
-  <input id="user" placeholder="Your name">
-  <input id="project" placeholder="Project name">
-  <button onclick="join()">Enter</button>
+    <form id="createForm" novalidate>
+      <label class="field"><span class="label">Game name</span><input class="input" id="newProject" placeholder="e.g. Sprint 12 planning" autocomplete="off"></label>
+      <label class="field"><span class="label">Your name</span><input class="input" id="newUser" placeholder="e.g. Sam" autocomplete="nickname" maxlength="40"></label>
 
-  <h2>Or create one</h2>
-  <input id="newProject" placeholder="New project name">
-  <button onclick="create()">Create</button>
+      <div class="toggle-row"><span class="toggle-label" id="t1l">Auto-reveal cards</span>
+        <button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="t1l" data-key="autoReveal"></button>
+        <span class="toggle-desc">Flip everyone's cards as soon as the last person has voted.</span></div>
+      <div class="toggle-row"><span class="toggle-label" id="t2l">Allow late joiners</span>
+        <button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="t2l" data-key="lateJoiners"></button>
+        <span class="toggle-desc">People can join and vote while a game is already running.</span></div>
+      <div class="toggle-row"><span class="toggle-label" id="t3l">Coffee break votes</span>
+        <button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="t3l" data-key="coffee"></button>
+        <span class="toggle-desc">Anyone can ask the group to vote on a coffee break.</span></div>
 
-  <p id="msg"></p>
+      <button class="btn btn-primary btn-block" type="submit" style="margin-top:16px" id="createBtn">Create game</button>
+    </form>
+
+    <hr style="border:0;border-top:1px solid var(--gray-300);margin:40px 0 24px">
+    <h2 style="font-size:22px">Join an existing game</h2>
+    <form id="joinForm" novalidate>
+      <label class="field"><span class="label small">Game name</span><input class="input" id="project" autocomplete="off"></label>
+      <label class="field"><span class="label small">Your name</span><input class="input" id="user" autocomplete="nickname" maxlength="40"></label>
+      <button class="btn btn-secondary btn-block" type="submit" id="joinBtn">Join game</button>
+    </form>
+
+    <p class="form-error center" id="msg" role="alert"></p>
+  </main>
 
   <script src="api.js"></script>
+  <script src="js/shell.js"></script>
   <script>
-    // Landing here always starts a fresh login
-    sessionStorage.clear();
+    Shell.mount({});
+    const $ = (id) => document.getElementById(id);
+    // Prefill from a previous visit in this tab (no "anonymous" fallback any more - a name is required)
+    $("newUser").value = $("user").value = sessionStorage.getItem("user") || "";
 
-    async function join() {
-      try {
-        const user = document.getElementById("user").value.trim();
-        const r = await api("/api/login", "POST", { user, project: document.getElementById("project").value });
-        sessionStorage.setItem("project", r.project);
-        sessionStorage.setItem("user", user || "anonymous");
-        location.href = "board.html";
-      } catch (e) { msg.textContent = e.message; }
+    document.querySelectorAll(".switch").forEach((b) => b.onclick = () =>
+      b.setAttribute("aria-checked", String(b.getAttribute("aria-checked") !== "true")));
+
+    async function enter(project, user) {
+      // login validates the name (required, not in use by another tab) and returns the canonical project name
+      const r = await api("/api/login", "POST", { user, project, client: clientId() });
+      sessionStorage.setItem("project", r.project);
+      sessionStorage.setItem("user", r.user);
+      go("lobby.html");
     }
-    async function create() {
+    function busy(btn, on) { btn.disabled = on; }
+
+    $("createForm").onsubmit = async (e) => {
+      e.preventDefault();
+      msg.textContent = "";
+      const name = $("newProject").value.trim(), user = $("newUser").value.trim();
+      if (!name) { msg.textContent = "Give the game a name."; return $("newProject").focus(); }
+      if (!user) { msg.textContent = "Enter your name."; return $("newUser").focus(); }
+      const settings = {};
+      document.querySelectorAll(".switch").forEach((b) => settings[b.dataset.key] = b.getAttribute("aria-checked") === "true");
+      busy($("createBtn"), true);
       try {
-        await api("/api/projects", "POST", { name: document.getElementById("newProject").value });
-        msg.textContent = "Created! Now join it above.";
-        // TODO: auto-login after creation
-      } catch (e) { msg.textContent = e.message; }
-    }
+        await api("/api/projects", "POST", { name, settings });
+        await enter(name, user);          // auto-join after creating: you become the first one in the waiting room
+      } catch (err) { msg.textContent = err.message; busy($("createBtn"), false); }
+    };
+    $("joinForm").onsubmit = async (e) => {
+      e.preventDefault();
+      msg.textContent = "";
+      const project = $("project").value.trim(), user = $("user").value.trim();
+      if (!project) { msg.textContent = "Enter the game name."; return $("project").focus(); }
+      if (!user) { msg.textContent = "Enter your name."; return $("user").focus(); }
+      busy($("joinBtn"), true);
+      try { await enter(project, user); } catch (err) { msg.textContent = err.message; busy($("joinBtn"), false); }
+    };
   </script>
 </body>
 </html>

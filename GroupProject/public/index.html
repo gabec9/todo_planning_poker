@@ -1,79 +1,54 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Deck Of Stories - Planning Poker</title>
-  <style>
-    body { margin: 0; font-family: system-ui, sans-serif; background: #fff; }
-    .site-header {
-      max-width: 720px;
-      margin: 16px auto;
-      padding: 0 24px;
-      text-align: center;
-      font-size: 1.25rem;
-      font-weight: 700;
-      color: #1a2240;
-    }
-    .hero {
-      max-width: 720px;
-      margin: 0 auto 32px;
-      padding: 48px 24px;
-      text-align: center;
-      background: #f4f6fb;
-      border-radius: 12px;
-    }
-    .hero h1 { margin: 0 0 16px; font-size: 2.2rem; line-height: 1.2; color: #1a2240; }
-    .hero p { margin: 0; font-size: 1.1rem; line-height: 1.6; color: #3a4260; }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 12px;
-      margin-top: 32px;
-    }
-    .btn {
-      padding: 12px 28px;
-      font-size: 1rem;
-      font-weight: 600;
-      border-radius: 8px;
-      border: 2px solid #2f4bd1;
-      cursor: pointer;
-    }
-    .btn-primary { background: #2f4bd1; color: #fff; }
-    .btn-secondary { background: #fff; color: #2f4bd1; }
-    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
-  </style>
+  <title>Planning Poker</title>
+  <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <!-- TODO(UI-1): restyle to Figma frame 01 (design/FRAME_MAP.md): illustration, primary/secondary buttons, shared header/footer (DS-7)
-       TODO(Q7): brand name - "Deck Of Stories" here vs "Planning Poker" in Figma
-       TODO(LOBBY-1): Start game -> Create Game (02); Resume game -> back into the waiting room/game if one is running -->
-  <header class="site-header">Deck Of Stories - Planning Poker</header>
+  <!-- Figma frame 01 Landing. Q7: product name is "Planning Poker" (as in the Figma header). -->
+  <main class="page">
+    <section class="hero">
+      <div>
+        <h1>Planning Poker</h1>
+        <p>Estimate together, without the guesswork. Create a game, share the link, and everyone picks a card at the
+          same time, so no one's estimate gets swayed by the loudest voice. Cards are revealed together, which shows
+          right away where the team agrees and where it needs to talk. No downloads and no setup.</p>
+      </div>
+      <img src="images/landing-illustration.svg" alt="Three people around a table holding cards">
+    </section>
 
-  <section class="hero">
-    <h1>Estimate together, without the guesswork.</h1>
-    <p>
-      Deck Of Stories makes planning poker simple for agile teams, whether you’re in the same room
-      or spread across time zones. Create a room, share the link, and everyone votes on story points
-      at the same time, so no one’s estimate gets swayed by the loudest voice. Cards are revealed
-      together, which shows right away where the team agrees and where it needs to talk. You spend
-      less time arguing over numbers and more time building. No downloads and no setup, just faster
-      and fairer sprint planning.
-    </p>
-
-    <div class="actions">
-      <button class="btn btn-primary" onclick="location.href='login.html'">Start game</button>
-      <button class="btn btn-secondary" id="resumeBtn" onclick="location.href='board.html'">Resume game</button>
+    <div class="actions" style="margin-top:48px">
+      <a class="btn btn-primary" id="startBtn" href="login.html">Start game</a>
+      <button class="btn btn-secondary" id="resumeBtn" type="button">Resume game</button>
     </div>
-  </section>
+    <p class="center muted small" id="resumeMsg" style="margin-top:12px"></p>
+  </main>
 
+  <script src="api.js"></script>
+  <script src="js/shell.js"></script>
   <script>
-    // Resume only makes sense if this tab still has a session from a previous join
-    if (!sessionStorage.getItem("project")) {
-      const resume = document.getElementById("resumeBtn");
+    Shell.mount({});
+    // Resume only makes sense if this tab still has a session from a previous join.
+    // LOBBY-1: if a game is running, resume lands back in the waiting room / game; otherwise on the board.
+    const resume = document.getElementById("resumeBtn");
+    if (!hasSession()) {
       resume.disabled = true;
       resume.title = "No game in progress";
+    } else {
+      resume.onclick = async () => {
+        try {
+          const p = await api("/api/project");
+          const s = p.session.status;
+          go(s === "playing" || s === "finished" ? "game.html" : s === "lobby" ? "lobby.html" : "board.html");
+        } catch (e) {
+          sessionStorage.clear();
+          resume.disabled = true;
+          resume.title = "No game in progress";
+          document.getElementById("resumeMsg").textContent = "That game is no longer available. Start a new one.";
+        }
+      };
     }
   </script>
 </body>

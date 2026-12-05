@@ -1,11 +1,103 @@
 <!doctype html>
-<!-- STUB - waiting room. Not implemented. See /TODO.md (LOBBY-*) and /docs/LOBBY_AND_GAME_FLOW.md
-     TODO(LOBBY-2): on load call POST /api/room/join, then poll GET /api/room?since=<version> every ~1s (RT-1)
-     TODO(LOBBY-5): player chips (Player Chip component), "n players waiting"
-     TODO(LOBBY-5): host only -> big "Start game" button (POST /api/room/start); everyone else -> "Waiting for host..."
-     TODO(LOBBY-7): when room status becomes "playing", location.href = "game.html"
-     TODO(LOBBY-8): navigator.sendBeacon("/api/room/leave") on pagehide
-     TODO(UI-3): footer "Invite Players" opens link + QR panel (Figma 03)
-     TODO(Q8): no Figma frame yet - reuse frame 04 chrome (header/footer/player chips)
--->
-<html><head><meta charset="utf-8"><title>Waiting room</title></head><body></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Planning Poker - Waiting room</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <!-- Waiting room (LOBBY-5). No Figma frame (Q8): frame 04 chrome + Player Chips + a big Start game button.
+       Join order decides the host (first in). Everyone is sent to game.html when the host starts. -->
+  <main class="page center">
+    <h1 id="proj" style="font-size:32px;margin-bottom:4px"></h1>
+    <p class="lead" id="count">Joining\u2026</p>
+
+    <div class="chips" id="chips" style="justify-content:center;margin:24px 0 32px" aria-live="polite"></div>
+
+    <div id="hostArea" hidden>
+      <button class="btn btn-primary big-btn" id="startBtn" type="button">Start game</button>
+      <p class="muted" id="startHint" style="margin-top:12px"></p>
+    </div>
+    <div id="guestArea" hidden>
+      <p class="lead" id="waiting">Waiting for host\u2026</p>
+    </div>
+    <div id="noTasks" class="notice" hidden style="max-width:480px;margin:16px auto 0">
+      <b>First create tasks.</b> There is nothing to estimate yet.
+      <div style="margin-top:10px"><button class="btn btn-secondary btn-small" id="openTasks" type="button">Open Tasks</button></div>
+    </div>
+    <div id="blocked" hidden style="max-width:480px;margin:16px auto 0">
+      <p class="form-error" id="blockedMsg"></p>
+      <a class="btn btn-secondary" href="board.html">Back to the board</a>
+    </div>
+    <p class="form-error" id="err" role="alert"></p>
+  </main>
+
+  <script src="api.js"></script>
+  <script src="js/shell.js"></script>
+  <script>
+    window.PRESENCE_PAGE = true; window.ROOM_PAGE = true;
+    if (!requireSession()) throw new Error("no session");
+    const $ = (id) => document.getElementById(id);
+    let poller = null, rejoining = false;
+    Shell.mount({ footer: true, room: true, refreshRoom: () => poller && poller.refresh(), onTasksChanged: () => poller && poller.refresh() });
+    $("openTasks").onclick = () => Shell.openSheet("tasks");
+
+    function blocked(msg) {
+      if (poller) poller.stop();
+      $("blockedMsg").textContent = msg; $("blocked").hidden = false;
+      $("hostArea").hidden = $("guestArea").hidden = true;
+      $("count").textContent = "";
+    }
+
+    async function join() {
+      try { await api("/api/room/join", "POST"); return true; }
+      catch (e) { blocked(e.message); return false; }
+    }
+
+    function render(s) {
+      Shell.onRoom(s);
+      // LOBBY-7: the host started the game (or it's already running / finished)
+      if (s.status === "playing" || s.status === "finished") { go("game.html"); return; }
+      if (!s.me.joined) {                       // lapsed or the room was reset: take our seat again
+        if (!rejoining) { rejoining = true; join().then((ok) => { rejoining = false; if (ok && poller) poller.refresh(); }); }
+        return;
+      }
+      $("proj").textContent = s.project;
+      const n = s.participants.length;
+      $("count").textContent = n + (n === 1 ? " player" : " players") + " waiting";
+      $("chips").innerHTML = s.participants.map((p) => Shell.chip({ name: p.name, you: p.isYou, host: p.isHost })).join("");
+      $("hostArea").hidden = !s.me.isHost;
+      $("guestArea").hidden = s.me.isHost;
+      $("waiting").textContent = "Waiting for " + (s.host || "the host") + " to start the game\u2026";
+      $("startHint").textContent = s.tasksLeft
+        ? s.tasksLeft + (s.tasksLeft === 1 ? " task" : " tasks") + " to estimate" + (s.queuedTaskId ? " - the one you picked goes first" : "")
+        : "";
+      $("noTasks").hidden = !(s.me.isHost && s.tasksLeft === 0);
+      $("startBtn").disabled = s.tasksLeft === 0 && !s.queuedTaskId;
+      $("err").textContent = "";
+    }
+
+    $("startBtn").onclick = async () => {
+      $("err").textContent = "";
+      $("startBtn").disabled = true;
+      try { await api("/api/room/start", "POST", {}); poller.refresh(); }
+      catch (e) {
+        if (e.data && e.data.code === "NO_TASKS") { $("noTasks").hidden = false; Shell.openSheet("tasks"); }
+        else $("err").textContent = e.message;
+        $("startBtn").disabled = false;
+      }
+    };
+
+    (async () => {
+      if (await join()) {
+        poller = pollRoom(render, { onError: (e) => {
+          if (e.status === 401) location.href = "login.html";
+          else if (e.status === 409) blocked(e.message);
+          else $("err").textContent = "Connection problem - retrying\u2026";
+        } });
+      }
+    })();
+  </script>
+</body>
+</html>

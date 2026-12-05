@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 380" font-family="Inter, system-ui, sans-serif" role="img" aria-label="The Tasks panel with In progress and Completed columns">
+  <rect width="640" height="380" fill="#f3f3f3"/>
+  <rect x="24" y="20" width="592" height="340" rx="10" fill="#fff" stroke="#1e1e1e" stroke-width="2"/>
+  <text x="48" y="62" font-size="22" font-weight="700" fill="#1e1e1e">Tasks | 3</text>
+  <rect x="470" y="40" width="122" height="34" rx="6" fill="#e3e3e3" stroke="#767676"/>
+  <text x="531" y="62" font-size="14" text-anchor="middle" fill="#1e1e1e">Add task</text>
+  <text x="48" y="108" font-size="14" font-weight="600" fill="#1e1e1e">In progress</text>
+  <text x="340" y="108" font-size="14" font-weight="600" fill="#1e1e1e">Completed</text>
+  <g stroke="#1e1e1e" stroke-width="1.5" fill="#fff">
+    <rect x="48" y="120" width="248" height="76" rx="6"/><rect x="48" y="208" width="248" height="76" rx="6"/><rect x="340" y="120" width="248" height="76" rx="6"/>
+  </g>
+  <g font-size="13" font-weight="600" fill="#1e1e1e"><text x="64" y="144">PP-1</text><text x="64" y="232">PP-2</text><text x="356" y="144">PP-3</text></g>
+  <g fill="#d9d9d9"><rect x="64" y="156" width="214" height="8" rx="4"/><rect x="64" y="172" width="140" height="8" rx="4"/><rect x="64" y="244" width="214" height="8" rx="4"/><rect x="64" y="260" width="120" height="8" rx="4"/><rect x="356" y="156" width="214" height="8" rx="4"/><rect x="356" y="172" width="160" height="8" rx="4"/></g>
+</svg>

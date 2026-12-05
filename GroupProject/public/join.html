@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Planning Poker - Join game</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <!-- Name-only join page that invite links / QR codes point at: join.html?project=<name> (Q5/Q8, no Figma frame) -->
+  <main class="page" style="max-width:520px">
+    <h1 class="center" style="font-size:32px">Join game</h1>
+    <p class="center lead" id="sub"></p>
+    <form id="joinForm" novalidate>
+      <label class="field" id="projField" hidden><span class="label">Game name</span><input class="input" id="project" autocomplete="off"></label>
+      <label class="field"><span class="label">Your name</span><input class="input" id="user" autocomplete="nickname" maxlength="40" autofocus></label>
+      <button class="btn btn-primary btn-block" type="submit" id="joinBtn">Join game</button>
+    </form>
+    <p class="form-error center" id="msg" role="alert"></p>
+    <p class="center small"><a href="login.html">Create a new game instead</a></p>
+  </main>
+  <script src="api.js"></script>
+  <script src="js/shell.js"></script>
+  <script>
+    Shell.mount({});
+    const $ = (id) => document.getElementById(id);
+    const fromLink = new URLSearchParams(location.search).get("project") || "";
+    if (fromLink) { $("project").value = fromLink; $("sub").textContent = "You've been invited to \u201C" + fromLink + "\u201D."; }
+    else { $("projField").hidden = false; $("sub").textContent = "Enter the game name you were given."; }
+    $("user").value = sessionStorage.getItem("user") || "";
+
+    $("joinForm").onsubmit = async (e) => {
+      e.preventDefault();
+      msg.textContent = "";
+      const project = $("project").value.trim(), user = $("user").value.trim();
+      if (!project) { msg.textContent = "Enter the game name."; return $("project").focus(); }
+      if (!user) { msg.textContent = "Enter your name."; return $("user").focus(); }
+      $("joinBtn").disabled = true;
+      try {
+        const r = await api("/api/login", "POST", { user, project, client: clientId() });
+        sessionStorage.setItem("project", r.project);
+        sessionStorage.setItem("user", r.user);
+        go("lobby.html");
+      } catch (err) { msg.textContent = err.message; $("joinBtn").disabled = false; }
+    };
+  </script>
+</body>
+</html>

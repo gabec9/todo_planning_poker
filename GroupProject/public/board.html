@@ -1,225 +1,227 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Board</title>
-  <style>
-    body {
-      max-width: 720px;
-      margin: 0 auto;
-      padding: 0 24px;
-      text-align: center;
-      font-family: system-ui, sans-serif;
-    }
-    #tasks { list-style: none; padding: 0; }
-    #tasks li { margin: 8px 0; }
-    #effortTable { margin-left: auto !important; margin-right: auto !important; }
-    #detail { text-align: left; }   /* side panel stays left-aligned for readability */
-    textarea { max-width: 100%; box-sizing: border-box; }
-  </style>
+  <title>Planning Poker - Board</title>
+  <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <!-- TODO(DS-7/UI-4/UI-5): restyle to Figma frame 10 Tasks Panel + shared header/footer; keep assign, filters, detail panel, notes, effort table -->
-  <h1 id="title"></h1>
+  <!-- Figma frame 10 Tasks Panel as a page: "Tasks | n", add-task button, In progress / Completed columns of Task Items (UI-4).
+       Kept (restyled, UI-5): assign Take/Release, filters, task detail + user stories, group notes, effort summary table, presence chips.
+       The effort dropdowns are gone: the estimate comes from voting (VOTE-1..5). -->
+  <main class="page">
+    <div class="board-head"><h1 id="title"></h1></div>
+    <div id="presence" class="chips" aria-label="Online now"></div>
 
-  <!-- done: PRESENCE BAR - row at the very top listing everyone currently at the board
-       (name chips, highlight "you"). Fill from the online-users list returned by the server. -->
-  <div id="presence"></div>
-  <p>Signed in as <b id="who"></b> | <a href="login.html" onclick="sessionStorage.clear()">Log out</a></p>
+    <div class="toolbar" style="margin-bottom:8px">
+      <h2 class="tasks-title" id="tasksTitle">Tasks</h2>
+      <button class="btn btn-secondary" id="addToggle" type="button">Add task</button>
+    </div>
 
-  <!-- Add task -->
-  <input id="taskText" placeholder="New task">
-  <input id="taskNote" placeholder="Task note">
-  <!-- add inputs for user stories (textarea) and initial effort when creating a task -->
-  <!-- TODO(VOTE-1): remove this dropdown (and effortValue(newEffort.value) in addTask). Estimates now come from voting. -->
-  <select id="newEffort" title="Initial effort"></select><br>
-  <textarea id="newStories" rows="3" cols="60" placeholder="User stories (optional)"></textarea><br>
-  <button onclick="addTask()">Add</button>
+    <form id="addForm" class="card" hidden>
+      <label class="field"><span class="label small">Task</span><input class="input" id="taskText" placeholder="New task" required></label>
+      <label class="field"><span class="label small">Note (optional)</span><input class="input" id="taskNote" placeholder="Task note"></label>
+      <label class="field"><span class="label small">User stories (optional)</span><textarea class="textarea" id="newStories" rows="3" placeholder="As a ... I can ... so that ..."></textarea></label>
+      <button class="btn btn-primary" type="submit">Add</button>
+      <button class="btn btn-secondary" type="button" id="addCancel">Cancel</button>
+    </form>
 
-  <!-- Filter: all tasks / unassigned / assigned -->
-  <p>
-    View:
-    <select id="filter" onchange="render()">
-      <option value="all">Everyone's tasks</option>
-      <option value="unassigned">Unassigned</option>
-      <option value="assigned">Assigned</option>
-      <option value="mine">Mine</option>
-    </select>
-  </p>
+    <div class="toolbar" style="margin-top:8px">
+      <div class="seg" id="filter" role="group" aria-label="View">
+        <button type="button" data-f="all" aria-pressed="true">Everyone's tasks</button>
+        <button type="button" data-f="unassigned" aria-pressed="false">Unassigned</button>
+        <button type="button" data-f="assigned" aria-pressed="false">Assigned</button>
+        <button type="button" data-f="mine" aria-pressed="false">Mine</button>
+      </div>
+      <span class="muted small" id="roomInfo"></span>
+    </div>
 
-  <!-- COMPLETED BAR - collapsible strip/section for tasks with status "done" (title, assignee, effort, completedAt),
-       with a "Reopen" button on each. Tasks that are done should disappear from the main list below. -->
-    <details id="completed"></details> 
-  <ul id="tasks"></ul>
+    <div class="cols">
+      <section><h3 class="col-title">In progress</h3><div class="items" id="openList"></div></section>
+      <section><h3 class="col-title">Completed (<span id="doneCount">0</span>)</h3><div class="items" id="doneList"></div></section>
+    </div>
 
-  <!-- TASK DETAIL PANEL - clicking a task opens this (modal or side panel) showing:
-       task text, note, USER STORIES (editable textarea + save), assignee, effort, Done/Reopen button.-->
-    <div id="detail" hidden
-     style="position:fixed;top:0;right:0;width:340px;max-width:100%;height:100%;overflow:auto;box-sizing:border-box;padding:12px;background:#fff;border-left:1px solid #888;box-shadow:-4px 0 12px rgba(0,0,0,.15)"></div>
+    <section id="summary" style="margin-top:32px">
+      <h2 style="font-size:22px">Effort summary</h2>
+      <div style="overflow-x:auto"><table class="effort" id="effortTable" hidden></table></div>
+      <p class="muted small" id="effortHint" hidden>The effort summary shows when the view is "Everyone's tasks".</p>
+    </section>
 
-  <!-- done: EFFORT TABLE - shown only when filter === "all" ("Everyone's tasks").
-       Columns: Person | # tasks | Total effort | Done effort. One row per person plus "Unassigned", and a totals row.-->
-    <table id="effortTable" border="1" cellpadding="4" style="border-collapse:collapse;margin:10px 0" hidden></table>
+    <section style="margin-top:32px">
+      <h2 style="font-size:22px">Group notes</h2>
+      <textarea class="textarea" id="note" rows="8"></textarea>
+      <div style="margin-top:12px"><button class="btn btn-secondary" id="saveNoteBtn" type="button">Save notes</button> <span class="muted small" id="noteMsg"></span></div>
+    </section>
+  </main>
 
-  <h2>Group notes</h2>
-  <textarea id="note" rows="8" cols="60"></textarea><br>
-  <button onclick="saveNote()">Save notes</button>
-  <!-- done: edit task text/note (in the detail panel), delete button
-   TODO(VOTE-*): poker estimate/vote UI (server has no vote endpoint yet) -->
+  <!-- TASK DETAIL PANEL - task text, note, user stories (editable), assignee, estimate (read-only) + Join vote/Revote, Done/Reopen -->
+  <div id="detail" class="detail" hidden role="dialog" aria-label="Task details"></div>
 
   <script src="api.js"></script>
+  <script src="js/shell.js"></script>
   <script>
-    let project = null; 
-    let detailId = null;   // task currently open in the detail panel
+    window.PRESENCE_PAGE = true;
+    if (!requireSession()) throw new Error("no session");
+    const $ = (id) => document.getElementById(id);
+    const esc = Shell.esc;
+    Shell.mount({ footer: true, onTasks: () => $("tasksTitle").scrollIntoView({ behavior: "smooth", block: "start" }), onTasksChanged: () => load() });
+
+    let project = null;
+    let detailId = null;                       // task currently open in the detail panel
+    let filterValue = "all";
     const me = sessionStorage.getItem("user");
-    if (!sessionStorage.getItem("project")) location.href = "login.html";
-    who.textContent = me;
-    // Allowed effort values (must match the server's list)
-    const FIB = [0, 1, 2, 3, 5, 8, 13, 21, 40, 100];
-    function effortOptions(value) {
-      return `<option value="">Effort...</option>` +
-        FIB.map(n => `<option value="${n}"${value === n ? " selected" : ""}>${n}</option>`).join("");
-    }
-    const effortValue = (v) => v === "" ? null : Number(v);   // "" -> null, else number
-    newEffort.innerHTML = effortOptions(null);
 
     async function load() {
       project = await api("/api/project");
-      title.textContent = project.name;
-      if (document.activeElement !== note) note.value = project.note;   // don't overwrite notes while typing
+      $("title").textContent = project.name;
+      if (document.activeElement !== $("note")) $("note").value = project.note;   // don't overwrite notes while typing
       render();
+    }
+
+    // ---- Join vote / Revote (VOTE-2/3/4) ----
+    const hasEstimate = (t) => t.effort != null || t.revealed;
+    function voteInfo(t) {
+      const s = project.session;
+      const label = hasEstimate(t) ? "Revote" : "Join vote";
+      let disabled = false, title = "";
+      if (s.status === "playing" || s.status === "finished") {
+        if (hasEstimate(t) && !s.isHost) { disabled = true; title = "Only the host can start a revote while a game is running"; }
+        else if (!s.joined && !project.settings.lateJoiners && s.status === "playing") { disabled = true; title = "This game doesn't allow late joiners"; }
+        else title = s.status === "playing" && s.currentTaskId !== t.id && !hasEstimate(t) ? "Opens the game on the task being voted on right now" : "";
+      }
+      return { label, disabled, title };
+    }
+    // no game running -> waiting room with this task queued first; game running -> straight into the game
+    async function voteClick(t) {
+      const s = project.session;
+      try {
+        if (s.status === "playing" || s.status === "finished") {
+          if (hasEstimate(t)) await api("/api/room/select", "POST", { taskId: t.id });   // host only (server enforces)
+          go("game.html");
+        } else {
+          await api("/api/room/queue", "POST", { taskId: t.id });
+          go("lobby.html");
+        }
+      } catch (e) { alert(e.message); load(); }
+    }
+    function voteButton(t) {
+      const info = voteInfo(t);
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn btn-primary btn-small";
+      b.textContent = info.label;
+      b.disabled = info.disabled;
+      b.title = info.title;
+      b.onclick = () => voteClick(t);
+      return b;
+    }
+    const doneGate = (t) => !t.assignee ? "Assign this task first" : t.effort == null ? "Needs an estimate first - vote on it" : "";   // VOTE-5
+
+    function btn(text, onclick, cls = "btn-secondary", extra = {}) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "btn btn-small " + cls; b.textContent = text; b.onclick = onclick;
+      Object.assign(b, extra);
+      return b;
+    }
+
+    function taskCard(t) {
+      const done = t.status === "done";
+      const el = document.createElement("div");
+      el.className = "task-item" + (project.session.currentTaskId === t.id && project.session.status === "playing" ? " is-current" : "");
+      el.dataset.id = t.id;
+      const when = t.completedAt ? new Date(t.completedAt).toLocaleDateString() : "";
+      el.innerHTML = `<div class="ti-id"><span>${esc(Shell.taskNo(project, t))}</span><span class="est">${t.effort != null ? "Estimate: " + esc(t.effort) : '<span class="muted" style="font-weight:400">Not estimated</span>'}</span></div>
+        <div class="ti-title ti-click" tabindex="0" role="button" style="text-decoration:underline">${esc(t.task)}</div>
+        ${t.note ? `<div class="ti-note">${esc(t.note)}</div>` : ""}
+        <div class="ti-meta"><span>${t.assignee ? "Assigned to " + esc(t.assignee) : "Unassigned"}</span>${done && when ? `<span>Completed ${esc(when)}</span>` : ""}</div>`;
+      const title = el.querySelector(".ti-click");
+      title.onclick = () => openDetail(t.id);
+      title.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDetail(t.id); } };
+      const actions = document.createElement("div");
+      actions.className = "task-actions";
+      if (done) {
+        actions.append(btn("Reopen", () => update(t.id, { status: "todo" })));
+      } else {
+        actions.append(btn(t.assignee === me ? "Release" : "Take", () => update(t.id, { assignee: t.assignee === me ? null : me })));
+        actions.append(voteButton(t));
+        const gate = doneGate(t);
+        actions.append(btn("Done", () => update(t.id, { status: "done" }), "btn-secondary", { disabled: !!gate, title: gate }));
+        actions.append(btn("Delete", () => deleteTask(t.id)));
+      }
+      el.append(actions);
+      return el;
     }
 
     function render() {
       renderPresence();
-      const f = filter.value;
-      const open = project.tasks.filter(t => t.status !== "done");
-      const shown = open.filter(t =>
-        f === "all" ? true :
-        f === "unassigned" ? !t.assignee :
-        f === "assigned" ? !!t.assignee :
-        t.assignee === me);
+      const f = filterValue;
+      const open = project.tasks.filter((t) => t.status !== "done");
+      const shown = open.filter((t) =>
+        f === "all" ? true : f === "unassigned" ? !t.assignee : f === "assigned" ? !!t.assignee : t.assignee === me);
+      $("tasksTitle").textContent = "Tasks | " + project.tasks.length;
+      document.querySelectorAll("#filter button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.f === f)));
 
-      tasks.innerHTML = "";
-      for (const t of shown) {
-        const li = document.createElement("li");
-        li.innerHTML = `<b>${esc(t.task)}</b> - ${esc(t.note)}
-          [${t.assignee ? "assigned to " + esc(t.assignee) : "unassigned"}]`;
-        // make the task title clickable -> openDetail(t.id) to show user stories
-        const titleEl = li.querySelector("b");
-        titleEl.style.cursor = "pointer";
-        titleEl.style.textDecoration = "underline";
-        titleEl.onclick = () => openDetail(t.id);
-        // Claim / release
-        const btn = document.createElement("button");
-        btn.textContent = t.assignee === me ? "Release" : "Take";
-        btn.onclick = () => update(t.id, { assignee: t.assignee === me ? null : me });
-        li.append(" ", btn);
-        // TODO(VOTE-2/4): replace this <select> with a button: "Join vote" when t.effort == null, "Revote" when it has an estimate.
-        //   Click -> lobby.html if no game is running, else game.html?task=<id>. Show the estimate as plain text next to it. Revote = host only.
-        // effort control (Fibonacci options)
-        const eff = document.createElement("select");
-        eff.innerHTML = effortOptions(t.effort);
-        eff.onchange = () => update(t.id, { effort: effortValue(eff.value) });
-        li.append(" ", eff);
-        // done button - disabled until the task has an assignee and an effort
-        const doneBtn = document.createElement("button");
-        doneBtn.textContent = "Done";
-        const missing = !t.assignee ? "Assign this task first" : t.effort == null ? "Set an effort first" : "";
-        doneBtn.disabled = !!missing;
-        doneBtn.title = missing;
-        doneBtn.onclick = () => update(t.id, { status: "done" });
-        li.append(" ", doneBtn);
-        // delete button
-        const del = document.createElement("button");
-        del.textContent = "Delete";
-        del.onclick = () => deleteTask(t.id);
-        li.append(" ", del);
-        // done: make the task title clickable -> openDetail(t.id) to show user stories
-        // done: EFFORT control - <select>/input next to each task (Fibonacci options) -> update(t.id, { effort })
-        // done: DONE button next to Take/Release -> update(t.id, { status: "done" }); hide/disable if effort or assignee missing?
-        // done: skip tasks with status "done" here and render them into the completed bar instead
-        // TODO: edit task text/note inline, delete button, poker estimate/vote UI
-        tasks.append(li);
-      }
+      const list = $("openList");
+      list.innerHTML = "";
+      for (const t of shown) list.append(taskCard(t));
+      if (!shown.length) list.innerHTML = `<p class="muted small">${open.length ? "No tasks match this view." : "No tasks yet - add one above."}</p>`;
+
+      const s = project.session;
+      $("roomInfo").textContent = s.status === "playing" ? "\u25CF A game is running" + (s.participants.length ? " (" + s.participants.length + " in the room)" : "")
+        : s.status === "lobby" ? "\u25CF Waiting room open (" + s.participants.length + ")" : "";
       renderCompleted();
       renderEffortTable();
       renderDetail();
     }
 
-    // function renderPresence()  - fill #presence from the online users list
     function renderPresence() {
-      presence.innerHTML = "Online: " + project.online
-      .map(n => `<span style="padding:2px 8px;border:1px solid #888;border-radius:12px;${n === me ? "font-weight:bold;background:#e8f0fe" : ""}">${esc(n)}${n === me ? " (you)" : ""}</span>`)
-      .join(" ");
+      $("presence").innerHTML = project.online.map((n) => Shell.chip({ name: n, you: n === me, host: n === project.session.host })).join("");
     }
-    // done: function renderCompleted() - fill #completed from tasks where status === "done"
     function renderCompleted() {
-      const done = project.tasks
-        .filter(t => t.status === "done")
-        .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
-      const wasOpen = completed.open;   // keep it expanded/collapsed across refreshes
-      completed.innerHTML = `<summary><b>Completed (${done.length})</b></summary>`;
-      if (!done.length) completed.insertAdjacentHTML("beforeend", "<p>Nothing completed yet.</p>");
-      for (const t of done) {
-        const row = document.createElement("div");
-        const when = t.completedAt ? new Date(t.completedAt).toLocaleString() : "";
-        row.innerHTML = `<b>${esc(t.task)}</b> - ${esc(t.assignee || "unassigned")} | effort ${t.effort ?? "-"} | completed ${esc(when)} `;
-        const titleEl = row.querySelector("b");
-        titleEl.style.cursor = "pointer";
-        titleEl.style.textDecoration = "underline";
-        titleEl.onclick = () => openDetail(t.id);
-        const reopen = document.createElement("button");
-        reopen.textContent = "Reopen";
-        reopen.onclick = () => update(t.id, { status: "todo" });
-        row.append(reopen);
-        completed.append(row);
-      }
-      completed.open = wasOpen;
+      const done = project.tasks.filter((t) => t.status === "done").sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
+      $("doneCount").textContent = done.length;
+      const list = $("doneList");
+      list.innerHTML = "";
+      for (const t of done) list.append(taskCard(t));
+      if (!done.length) list.innerHTML = '<p class="muted small">Nothing completed yet.</p>';
     }
-    // done: function openDetail(id)    - show #detail with user stories; save via update(id, { userStories })
-    // show #detail for a task: text, note, user stories (editable + save), assignee, effort, Done/Reopen
+
+    // ---- detail panel ----
     function openDetail(id) { detailId = id; renderDetail(true); }
-    function closeDetail() { detailId = null; detail.hidden = true; }
+    function closeDetail() { detailId = null; $("detail").hidden = true; if (location.hash.startsWith("#task=")) history.replaceState(null, "", location.pathname); }
     function renderDetail(force) {
-      if (!detailId) { detail.hidden = true; return; }
-      const t = project.tasks.find(x => x.id === detailId);
+      const d = $("detail");
+      if (!detailId) { d.hidden = true; return; }
+      const t = project.tasks.find((x) => x.id === detailId);
       if (!t) { closeDetail(); return; }
-      // don't redraw while the user is typing in the panel
       const a = document.activeElement;
-      if (!force && detail.contains(a) && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")) return;
+      if (!force && d.contains(a) && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")) return;   // don't redraw while typing
 
       const isDone = t.status === "done";
-      const missing = !t.assignee ? "Assign this task first" : t.effort == null ? "Set an effort first" : "";
-      detail.hidden = false;
-      detail.innerHTML = `
-        <button id="dClose" style="float:right">Close</button>
-        <h3>Task details</h3>
-        <p>Task:<br><input id="dText" style="width:100%;box-sizing:border-box" value="${esc(t.task)}"></p>
-        <p>Note:<br><input id="dNote" style="width:100%;box-sizing:border-box" value="${esc(t.note)}"></p>
-        <p>User stories:<br><textarea id="dStories" rows="8" style="width:100%;box-sizing:border-box">${esc(t.userStories)}</textarea></p>
-        <p><button id="dSave">Save</button></p>
-        <p>Assignee: <b>${esc(t.assignee || "unassigned")}</b></p>
-        <!-- TODO(VOTE-3): replace this dropdown with read-only effort text + the same Join vote / Revote button -->
-        <p>Effort: <select id="dEffort">${effortOptions(t.effort)}</select></p>
-        <p>Status: <b>${isDone ? "Done" : "To do"}</b>
-          <button id="dDone"${!isDone && missing ? ` disabled title="${esc(missing)}"` : ""}>${isDone ? "Reopen" : "Done"}</button></p>`;
-
-      // Current values of the editable fields (so nothing typed is lost when another control is used)
-      const fields = () => ({
-        task: dText.value, note: dNote.value, userStories: dStories.value,
-      });
-      dClose.onclick = closeDetail;
-      dSave.onclick = () => update(t.id, fields());
-      dEffort.onchange = () => update(t.id, { ...fields(), effort: effortValue(dEffort.value) });
-      dDone.onclick = () => update(t.id, { ...fields(), status: isDone ? "todo" : "done" });
+      const gate = doneGate(t);
+      d.hidden = false;
+      d.innerHTML = `
+        <div class="d-head"><h3 style="margin:0">Task details <span class="muted small">${esc(Shell.taskNo(project, t))}</span></h3><button class="btn btn-secondary btn-small" id="dClose" type="button">Close</button></div>
+        <label class="d-row" style="display:block"><span class="small muted">Task</span><input class="input" id="dText" value="${esc(t.task)}"></label>
+        <label class="d-row" style="display:block"><span class="small muted">Note</span><input class="input" id="dNote" value="${esc(t.note)}"></label>
+        <label class="d-row" style="display:block"><span class="small muted">User stories</span><textarea class="textarea" id="dStories" rows="8">${esc(t.userStories)}</textarea></label>
+        <div class="d-row"><button class="btn btn-primary btn-small" id="dSave" type="button">Save</button></div>
+        <div class="d-row">Assignee: <b>${esc(t.assignee || "unassigned")}</b></div>
+        <div class="d-row">Estimate: <b>${t.effort != null ? esc(t.effort) : "not estimated yet"}</b> <span id="dVote"></span></div>
+        <div class="d-row">Status: <b>${isDone ? "Done" : "To do"}</b> <button class="btn btn-secondary btn-small" id="dDone" type="button"${!isDone && gate ? ` disabled title="${esc(gate)}"` : ""}>${isDone ? "Reopen" : "Done"}</button></div>`;
+      if (!isDone) $("dVote").append(voteButton(t));      // VOTE-3: same button as in the list
+      const fields = () => ({ task: $("dText").value, note: $("dNote").value, userStories: $("dStories").value });
+      $("dClose").onclick = closeDetail;
+      $("dSave").onclick = () => update(t.id, fields());
+      $("dDone").onclick = () => update(t.id, { ...fields(), status: isDone ? "todo" : "done" });
     }
 
-    // done: function renderEffortTable() - group tasks by assignee, sum effort, fill #effortTable (only when filter === "all")
-    // Group ALL tasks by assignee and sum effort (only shown when filter === "all")
+    // ---- effort summary (shown only for "Everyone's tasks") ----
     function renderEffortTable() {
-      if (filter.value !== "all") { effortTable.hidden = true; return; }
+      const tbl = $("effortTable");
+      $("effortHint").hidden = filterValue === "all";
+      if (filterValue !== "all") { tbl.hidden = true; return; }
       const rows = {};
       const row = (name) => (rows[name] ??= { name, count: 0, total: 0, done: 0 });
       for (const n of Object.keys(project.users || {})) row(n);   // everyone who has been at the board
@@ -234,26 +236,22 @@
       const list = Object.values(rows).sort((a, b) =>
         a.name === "Unassigned" ? 1 : b.name === "Unassigned" ? -1 : a.name.localeCompare(b.name));
       const sum = (k) => list.reduce((s, r) => s + r[k], 0);
-      effortTable.hidden = false;
-      effortTable.innerHTML =
+      tbl.hidden = false;
+      tbl.innerHTML =
         `<tr><th>Person</th><th># tasks</th><th>Total effort</th><th>Done effort</th></tr>` +
-        list.map(r => `<tr><td>${esc(r.name)}${r.name === me ? " (you)" : ""}</td><td>${r.count}</td><td>${r.total}</td><td>${r.done}</td></tr>`).join("") +
+        list.map((r) => `<tr><td>${esc(r.name)}${r.name === me ? " (you)" : ""}</td><td>${r.count}</td><td>${r.total}</td><td>${r.done}</td></tr>`).join("") +
         `<tr><th>Total</th><th>${sum("count")}</th><th>${sum("total")}</th><th>${sum("done")}</th></tr>`;
     }
-    // done: call the four renderers above from render()
-    // done: heartbeat - setInterval(() => api("/api/presence", "POST"), 10000) and refresh the online list when load() runs
 
-    const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-
-    async function addTask() {
+    // ---- actions ----
+    async function addTask(e) {
+      e.preventDefault();
       try {
-       await api("/api/tasks", "POST", {
-        task: taskText.value, note: taskNote.value,
-        userStories: newStories.value, effort: effortValue(newEffort.value),
-      });
-      taskText.value = taskNote.value = newStories.value = "";
-      newEffort.value = "";
-    } catch (e) { alert(e.message); }
+        // VOTE-1: no effort - new tasks start un-estimated and get their estimate from voting
+        await api("/api/tasks", "POST", { task: $("taskText").value, note: $("taskNote").value, userStories: $("newStories").value });
+        $("taskText").value = $("taskNote").value = $("newStories").value = "";
+        $("addForm").hidden = true;
+      } catch (err) { alert(err.message); }
       load();
     }
     async function update(id, fields) {
@@ -267,19 +265,37 @@
       if (detailId === id) closeDetail();
       load();
     }
-    async function saveNote() { await api("/api/project/note", "PUT", { note: note.value }); }
+    async function saveNote() {
+      await api("/api/project/note", "PUT", { note: $("note").value });
+      $("noteMsg").textContent = "Saved";
+      setTimeout(() => $("noteMsg").textContent = "", 2000);
+    }
 
-    load();
-    api("/api/presence", "POST").catch(() => {}); // announce immediately
-    setInterval(() => api("/api/presence", "POST").catch(() => {}), 10000);
-    // done: setInterval(load, 5000) or SSE so everyone's view stays in sync
-    // TODO(VOTE-11/RT-1): this loop pauses while an input/select is focused - fine for the board, NOT for voting (game.html gets its own loop)
-    // keep everyone's view in sync (and refresh the online list), but don't interrupt typing
+    $("addForm").onsubmit = addTask;
+    $("addToggle").onclick = () => { $("addForm").hidden = !$("addForm").hidden; if (!$("addForm").hidden) $("taskText").focus(); };
+    $("addCancel").onclick = () => { $("addForm").hidden = true; };
+    $("saveNoteBtn").onclick = saveNote;
+    document.querySelectorAll("#filter button").forEach((b) => b.onclick = () => { filterValue = b.dataset.f; render(); });
+
+    // heartbeat: who is online (also reserves our name for this tab)
+    function heartbeat() {
+      return api("/api/presence", "POST").catch((e) => {
+        if (e.status === 409) { alert(e.message); sessionStorage.clear(); location.href = "login.html"; }
+        else if (e.status === 401) { location.href = "login.html"; }
+      });
+    }
+    heartbeat();
+    setInterval(heartbeat, 10000);
+    load().then(() => {
+      // deep links: board.html#task=<id> opens the detail panel, #summary jumps to the effort table
+      if (location.hash.startsWith("#task=")) openDetail(decodeURIComponent(location.hash.slice(6)));
+      if (location.hash === "#summary") $("summary").scrollIntoView();
+    }).catch((e) => { if (e.status === 401) { sessionStorage.clear(); location.href = "login.html"; } });
+    // keep everyone's view in sync (and the Join vote / Revote labels current), but don't interrupt typing
     setInterval(() => {
       const tag = document.activeElement && document.activeElement.tagName;
       if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") load().catch(() => {});
-    }, 5000);
-
+    }, 3000);
   </script>
 </body>
 </html>

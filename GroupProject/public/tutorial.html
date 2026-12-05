@@ -1,3 +1,46 @@
 <!doctype html>
-<!-- STUB - Figma frame 09 "How to play". TODO(UI-6) build it; TODO(DS-4) real images replace the 2 gray placeholders. -->
-<html><head><meta charset="utf-8"><title>How to play</title></head><body></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Planning Poker - How to play</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <!-- Figma frame 09 How to play (UI-6). Images are in images/ (DS-4). Reached from the header "Tutorial" link. -->
+  <main class="page" style="max-width:640px">
+    <article class="card-modal" style="width:100%;margin-top:8px">
+      <button class="close" type="button" id="closeBtn" aria-label="Close"><img src="images/icons/close.svg" alt=""></button>
+      <h1 style="font-size:36px">How to play</h1>
+
+      <img src="images/tutorial-1-create-tasks.svg" alt="The Tasks panel with In progress and Completed columns" style="width:100%;border:1.5px solid var(--gray-500)">
+      <h2 style="font-size:22px;margin-top:16px">First create tasks</h2>
+      <p>Add the stories you want to estimate on the Tasks board. One person creates the game; everyone else joins with the invite link or QR code and waits in the waiting room.</p>
+
+      <img src="images/tutorial-2-vote.svg" alt="Picking a card, then the revealed results with an average" style="width:100%;border:1.5px solid var(--gray-500);margin-top:12px">
+      <h2 style="font-size:22px;margin-top:16px">Then vote together</h2>
+      <ol style="padding-left:20px">
+        <li>The first person in the waiting room is the <b>host</b> and presses <b>Start game</b>.</li>
+        <li>Everyone picks a card in secret. A dark card on the table means that person has voted.</li>
+        <li>Cards flip together. You'll see each vote, the spread and the average.</li>
+        <li>Talk it through. The host can <b>Revote</b>, or <b>Accept</b> an estimate, which is saved on the task.</li>
+        <li>When every task has an estimate, you're done. Review them on the board.</li>
+      </ol>
+      <p class="muted small" id="cardsNote"></p>
+    </article>
+  </main>
+  <script src="api.js"></script>
+  <script src="js/shell.js"></script>
+  <script>
+    Shell.mount({});
+    document.getElementById("closeBtn").onclick = () => {
+      if (window.opener) window.close();                      // opened in a new tab from the game: just close it
+      else if (history.length > 1) history.back();
+      else location.href = "index.html";
+    };
+    fetch("/api/config").then((r) => r.json()).then((c) => {
+      document.getElementById("cardsNote").textContent = "Cards: " + c.cards.join(", ") + ". Pick the one that matches the effort, not the hours.";
+    }).catch(() => {});
+  </script>
+</body>
+</html>
