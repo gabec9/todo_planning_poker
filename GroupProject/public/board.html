@@ -86,23 +86,31 @@
 
     // ---- Join vote / Revote (VOTE-2/3/4) ----
     const hasEstimate = (t) => t.effort != null || t.revealed;
+    // Board pages are never "in the room" (opening the board leaves it), so being host can't be the test here.
+    //  - idle / lobby / finished: always clickable -> the task is queued and you go to the waiting room
+    //  - playing: Join vote opens the running game; Revote on another task switches the vote to it, which only
+    //    the host may do -> greyed out only while somebody else is actually running the game as host
     function voteInfo(t) {
       const s = project.session;
       const label = hasEstimate(t) ? "Revote" : "Join vote";
       let disabled = false, title = "";
-      if (s.status === "playing" || s.status === "finished") {
-        if (hasEstimate(t) && !s.isHost) { disabled = true; title = "Only the host can start a revote while a game is running"; }
-        else if (!s.joined && !project.settings.lateJoiners && s.status === "playing") { disabled = true; title = "This game doesn't allow late joiners"; }
-        else title = s.status === "playing" && s.currentTaskId !== t.id && !hasEstimate(t) ? "Opens the game on the task being voted on right now" : "";
+      if (s.status === "playing") {
+        const switching = hasEstimate(t) && s.currentTaskId !== t.id;
+        if (switching && s.host && s.host !== me) { disabled = true; title = `Only ${s.host} (the host) can switch the vote to this task while a game is running`; }
+        else if (!s.joined && !project.settings.lateJoiners && s.host) { disabled = true; title = "This game doesn't allow late joiners"; }
+        else if (s.currentTaskId !== t.id && !switching) title = "Opens the game on the task being voted on right now";
       }
       return { label, disabled, title };
     }
-    // no game running -> waiting room with this task queued first; game running -> straight into the game
+    // no vote running -> waiting room with this task queued first; game running -> straight into the game
     async function voteClick(t) {
       const s = project.session;
       try {
-        if (s.status === "playing" || s.status === "finished") {
-          if (hasEstimate(t)) await api("/api/room/select", "POST", { taskId: t.id });   // host only (server enforces)
+        if (s.status === "playing") {
+          if (hasEstimate(t) && s.currentTaskId !== t.id) {
+            await api("/api/room/join", "POST");                                   // take (back) our seat first
+            await api("/api/room/select", "POST", { taskId: t.id });               // host only (server enforces)
+          }
           go("game.html");
         } else {
           await api("/api/room/queue", "POST", { taskId: t.id });

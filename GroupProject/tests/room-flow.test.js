@@ -500,3 +500,27 @@ test("SSE: refuses a name used by another tab (409) and a protected game without
   assert.equal((await allowed.next()).data.project, "Locked");
   allowed.close();
 });
+
+test("revote after a finished game: anyone can queue an estimated task, which reopens the waiting room", async () => {
+  await call("POST", "/api/projects", { body: { name: "Again" } });
+  const una = { user: "una", client: "U", project: "Again" }, vic = { user: "vic", client: "V", project: "Again" };
+  const done = (await call("POST", "/api/tasks", { ...una, body: { task: "Done one", effort: 5 } })).body;
+  const t = (await call("POST", "/api/tasks", { ...una, body: { task: "Last one" } })).body;
+  await join("una", "U", "Again"); await join("vic", "V", "Again");
+  await call("POST", "/api/room/start", una);
+  await call("POST", `/api/tasks/${t.id}/vote`, { ...una, body: { card: 2 } });
+  await call("POST", `/api/tasks/${t.id}/vote`, { ...vic, body: { card: 2 } });
+  assert.equal((await call("POST", "/api/room/accept", una)).body.status, "finished");
+
+  // vic (not the host) presses Revote on the board: allowed, because nobody is voting any more
+  const q = await call("POST", "/api/room/queue", { ...vic, body: { taskId: done.id } });
+  assert.equal(q.status, 200);
+  const st = (await room("una", "U", "Again")).body;
+  assert.equal(st.status, "lobby");                                          // everyone is back in the waiting room
+  assert.equal(st.queuedTaskId, done.id);
+  assert.equal(st.currentTask, null);
+  const started = await call("POST", "/api/room/start", una);
+  assert.equal(started.body.currentTaskId, done.id);                         // the estimated task is up for a revote
+  // while that game runs, queuing is refused (switching tasks mid-game stays host-only via /select)
+  assert.equal((await call("POST", "/api/room/queue", { ...vic, body: { taskId: t.id } })).status, 409);
+});

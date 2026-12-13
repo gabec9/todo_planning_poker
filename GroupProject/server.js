@@ -619,13 +619,17 @@ app.post("/api/room/leave", requireProject, reconcileMw, (req, res) => {
   res.json({ ok: true });
 });
 
-// POST /api/room/queue {taskId} -> VOTE-4: "Join vote"/"Revote" on a task before a game is running: that task goes first.
+// POST /api/room/queue {taskId} -> VOTE-4: "Join vote"/"Revote" on a task when no vote is running (idle, lobby or finished):
+// that task goes first when the host starts.
 app.post("/api/room/queue", roomMw, requireUser, (req, res) => {
   const t = req.project.tasks.find(x => x.id === req.body.taskId);
   if (!t) return res.status(404).json({ error: "Task not found" });
   if (t.status === "done") return res.status(400).json({ error: "Reopen the task before voting on it" });
-  if (req.project.session.status === "playing") return res.status(409).json({ error: "A game is already running" });
-  req.project.session.queuedTaskId = t.id;
+  const s = req.project.session;
+  if (s.status === "playing") return res.status(409).json({ error: "A game is already running" });
+  // a finished game is over: queuing a (re)vote reopens the waiting room with that task first in line
+  if (s.status === "finished") { s.status = "lobby"; s.currentTaskId = null; s.round = 1; s.coffee = null; }
+  s.queuedTaskId = t.id;
   commit(req);
   res.json({ ok: true, queuedTaskId: t.id });
 });

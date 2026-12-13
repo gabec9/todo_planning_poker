@@ -874,4 +874,20 @@ class TodoApiTest {
         as("Demo", null, null, "POST", "/api/projects", "{\"name\":\"Locked\",\"password\":\"pw\"}");
         assertEquals(401, firstEvent("project=Locked&user=x&client=X").get("status").asInt());
     }
+
+    @Test
+    void queue_afterAFinishedGame_reopensTheWaitingRoom_forAnyone() throws Exception {
+        String id = strictGame();
+        strict("ann", "POST", "/api/tasks/" + id + "/vote", "{\"card\":8}");
+        strict("ben", "POST", "/api/tasks/" + id + "/vote", "{\"card\":8}");
+        strict("ann", "POST", "/api/room/reveal", "{}");
+        strict("ann", "POST", "/api/room/accept", "{\"value\":8}");
+        assertEquals("finished", strict("ben", "GET", "/api/room", null).body().get("status").asText());
+
+        assertEquals(200, strict("ben", "POST", "/api/room/queue", "{\"taskId\":\"" + id + "\"}").status());   // ben isn't host
+        JsonNode state = strict("ann", "GET", "/api/room", null).body();
+        assertEquals("lobby", state.get("status").asText());
+        assertEquals(id, state.get("queuedTaskId").asText());
+        assertEquals(id, strict("ann", "POST", "/api/room/start", "{}").body().get("currentTaskId").asText());
+    }
 }
