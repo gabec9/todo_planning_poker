@@ -49,6 +49,8 @@ this checklist covers what only a person clicking in two browsers can see.
 
 - [ ] Both vote 2 on `Essay draft`, A accepts -> **Tasks Complete!** on both screens with *View summary / Back to board / New game*. B's *New game* is disabled (host only).
 - [ ] A: **Back to board** -> both tasks show "Estimate: 5" / "Estimate: 2" and a **Revote** button (not "Join vote"). Tag filter row shows `All frontend hw work`; clicking `hw` shows only `Essay draft`.
+- [ ] Revote buttons are **enabled** right away, even while B is still on the *Tasks Complete!* screen. (Press one only if you want to try it: it reopens the waiting room with that task first and moves B there too.)
+- [ ] While a game is running and somebody else is host, **Revote** on a *different* task is greyed out with the tooltip "Only <host> (the host) can switch the vote...". Revote on the task being voted on, and **Join vote**, stay enabled.
 - [ ] A: open `Login page` (click the title) -> detail panel; change tags to `work` and **Save** -> the chip list updates. **Done** is disabled with "Assign this task first"; click **Take**, then **Done** works and the task moves to *Completed*.
 - [ ] Effort summary: Alice 1 task / 5 total / 5 done; Unassigned row; totals row.
 
