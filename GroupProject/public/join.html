@@ -7,13 +7,15 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <!-- Name-only join page that invite links / QR codes point at: join.html?project=<name> (Q5/Q8, no Figma frame) -->
+  <!-- Name-only join page that invite links / QR codes point at: join.html?project=<name>[&code=<invite code>] (Q5/Q8, no Figma frame).
+       The invite code (API-11) lets people into a password-protected game without typing the password. -->
   <main class="page" style="max-width:520px">
     <h1 class="center" style="font-size:32px">Join game</h1>
     <p class="center lead" id="sub"></p>
     <form id="joinForm" novalidate>
       <label class="field" id="projField" hidden><span class="label">Game name</span><input class="input" id="project" autocomplete="off"></label>
       <label class="field"><span class="label">Your name</span><input class="input" id="user" autocomplete="nickname" maxlength="40" autofocus></label>
+      <label class="field" id="passField" hidden><span class="label">Password</span><input class="input" id="pass" type="password" autocomplete="current-password" maxlength="100"></label>
       <button class="btn btn-primary btn-block" type="submit" id="joinBtn">Join game</button>
     </form>
     <p class="form-error center" id="msg" role="alert"></p>
@@ -24,7 +26,9 @@
   <script>
     Shell.mount({});
     const $ = (id) => document.getElementById(id);
-    const fromLink = new URLSearchParams(location.search).get("project") || "";
+    const params = new URLSearchParams(location.search);
+    const fromLink = params.get("project") || "";
+    const code = params.get("code") || "";
     if (fromLink) { $("project").value = fromLink; $("sub").textContent = "You've been invited to \u201C" + fromLink + "\u201D."; }
     else { $("projField").hidden = false; $("sub").textContent = "Enter the game name you were given."; }
     $("user").value = sessionStorage.getItem("user") || "";
@@ -37,11 +41,15 @@
       if (!user) { msg.textContent = "Enter your name."; return $("user").focus(); }
       $("joinBtn").disabled = true;
       try {
-        const r = await api("/api/login", "POST", { user, project, client: clientId() });
-        sessionStorage.setItem("project", r.project);
-        sessionStorage.setItem("user", r.user);
+        const password = $("passField").hidden ? undefined : $("pass").value;
+        const r = await api("/api/login", "POST", { user, project, client: clientId(), code: code || undefined, password });
+        saveSession(r);
         go("lobby.html");
-      } catch (err) { msg.textContent = err.message; $("joinBtn").disabled = false; }
+      } catch (err) {
+        msg.textContent = err.message; $("joinBtn").disabled = false;
+        // password-protected game and no (valid) invite code: ask for the password
+        if (err.data && err.data.code === "PASSWORD") { $("passField").hidden = false; $("pass").focus(); }
+      }
     };
   </script>
 </body>

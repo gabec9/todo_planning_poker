@@ -29,6 +29,14 @@ const seed = () => ({
       { id: "t2", task: "Second", note: "", assignee: null, effort: null, status: "todo" },
       { id: "t3", task: "Estimated", note: "", assignee: null, effort: 5, status: "todo" },
     ] },
+    board: { name: "Board", note: "",
+      users: { gone: { lastSeen: "2026-01-01T00:00:00.000Z" }, here: { lastSeen: new Date().toISOString() } },
+      tasks: [
+        { id: "b1", task: "Essay", assignee: "amy", effort: 3, status: "todo", tags: ["hw"] },
+        { id: "b2", task: "Dishes", assignee: null, effort: null, status: "todo", tags: ["chore"] },
+        { id: "b3", task: "Report", assignee: "bo", effort: 5, status: "done", completedAt: "2026-03-01T00:00:00.000Z", tags: ["work", "hw"] },
+        { id: "b4", task: "Old style task without tags", assignee: null, effort: null, status: "todo" },
+      ] },
     empty: { name: "Empty", note: "", tasks: [] },
     coffee: { name: "Coffee", note: "", tasks: [] },
     doomed: { name: "Doomed", note: "", tasks: [] },
@@ -168,12 +176,24 @@ test("queue: a task queued before the game is the one that starts first", async 
   await call("POST", "/api/room/end", hal);
 });
 
-test("version/since: unchanged when nothing happened, bumps on a vote", async () => {
-  const hal = { user: "hal", client: "H" };
-  await call("POST", "/api/room/start", hal);                       // playing t3? (nothing queued -> none un-estimated)
-  const st = (await room("hal", "H")).body;
-  const same = await call("GET", `/api/room?since=${st.version}`, hal);
+test("version/since: unchanged when nothing happened, bumps when somebody votes", async () => {
+  await call("POST", "/api/projects", { body: { name: "Since" } });
+  const sam = { user: "sam", client: "S", project: "Since" }, tia = { user: "tia", client: "T", project: "Since" };
+  const t = (await call("POST", "/api/tasks", { ...sam, body: { task: "One" } })).body;
+  await join("sam", "S", "Since"); await join("tia", "T", "Since");
+  assert.equal((await call("POST", "/api/room/start", sam)).status, 200);
+
+  const v = (await room("sam", "S", "Since")).body.version;
+  const same = await call("GET", `/api/room?since=${v}`, sam);
   assert.equal(same.body.unchanged, true);
+  assert.equal(same.body.participants, undefined);           // no payload when nothing changed
+
+  await call("POST", `/api/tasks/${t.id}/vote`, { ...tia, body: { card: 3 } });
+  const changed = (await call("GET", `/api/room?since=${v}`, sam)).body;
+  assert.equal(changed.unchanged, undefined);
+  assert.ok(changed.version > v);
+  assert.equal(changed.votedCount, 1);
+  assert.equal(changed.participants.find((p) => p.name === "tia").voted, true);
 });
 
 test("name collision: a different tab can't take a name that is in use", async () => {
@@ -235,4 +255,248 @@ test("deleting the task being voted on sends the room back to the waiting room",
   const st = (await room("dina", "D", "doomed")).body;
   assert.equal(st.status, "lobby");
   assert.equal(st.currentTask, null);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Tags ("Categorize" user story), server-side filters, offline users
+// ---------------------------------------------------------------------------------------------
+const B = { user: "amy", client: "AMY", project: "Board" };
+
+test("tags: normalised on create (trim, lowercase, no duplicates), replaced on patch, string or array", async () => {
+  const t = (await call("POST", "/api/tasks", { ...B, body: { task: "Laundry", tags: [" Chore ", "HOME", "chore", ""] } })).body;
+  assert.deepEqual(t.tags, ["chore", "home"]);
+  const fromString = (await call("POST", "/api/tasks", { ...B, body: { task: "Read", tags: "hw, School ,hw" } })).body;
+  assert.deepEqual(fromString.tags, ["hw", "school"]);
+  const patched = (await call("PATCH", `/api/tasks/${t.id}`, { ...B, body: { tags: ["work"] } })).body;
+  assert.deepEqual(patched.tags, ["work"]);                          // replaces the whole list
+  const cleared = (await call("PATCH", `/api/tasks/${t.id}`, { ...B, body: { tags: [] } })).body;
+  assert.deepEqual(cleared.tags, []);
+  const plain = (await call("POST", "/api/tasks", { ...B, body: { task: "No tags" } })).body;
+  assert.deepEqual(plain.tags, []);
+  for (const id of [t.id, fromString.id, plain.id]) await call("DELETE", `/api/tasks/${id}`, B);
+});
+
+test("tags: at most 10 per task, each at most 24 characters; old tasks without tags get []", async () => {
+  const many = Array.from({ length: 15 }, (_, i) => "t" + i);
+  const t = (await call("POST", "/api/tasks", { ...B, body: { task: "Lots", tags: [...many, "x".repeat(40)] } })).body;
+  assert.equal(t.tags.length, 10);
+  const long = (await call("PATCH", `/api/tasks/${t.id}`, { ...B, body: { tags: ["y".repeat(40)] } })).body;
+  assert.equal(long.tags[0].length, 24);
+  await call("DELETE", `/api/tasks/${t.id}`, B);
+  const old = (await call("GET", "/api/project", B)).body.tasks.find((x) => x.id === "b4");
+  assert.deepEqual(old.tags, []);
+});
+
+test("GET /api/project filters: ?tag, ?filter=mine|assigned|unassigned, ?status; allTags + unfiltered taskCount", async () => {
+  const all = (await call("GET", "/api/project", B)).body;
+  assert.deepEqual(all.allTags, ["chore", "hw", "work"]);
+  assert.equal(all.taskCount, 4);
+  const ids = async (q) => (await call("GET", "/api/project" + q, B)).body.tasks.map((t) => t.id);
+  assert.deepEqual(await ids("?tag=HW"), ["b1", "b3"]);              // case-insensitive
+  assert.deepEqual(await ids("?tag=hw&status=todo"), ["b1"]);
+  assert.deepEqual(await ids("?filter=mine"), ["b1"]);               // assigned to amy (x-user)
+  assert.deepEqual(await ids("?filter=assigned"), ["b1", "b3"]);
+  assert.deepEqual(await ids("?filter=unassigned"), ["b2", "b4"]);
+  assert.deepEqual(await ids("?status=done"), ["b3"]);
+  assert.deepEqual(await ids("?tag=nothing"), []);
+  const filtered = (await call("GET", "/api/project?tag=chore", B)).body;
+  assert.equal(filtered.taskCount, 4);                               // total stays unfiltered
+  assert.equal((await call("GET", "/api/project?filter=bogus", B)).status, 400);
+  assert.equal((await call("GET", "/api/project?status=maybe", B)).status, 400);
+});
+
+test("offline users: people seen before but not online now come back in `offline`, most recent first", async () => {
+  const p = (await call("GET", "/api/project", B)).body;
+  assert.ok(p.online.includes("here"));
+  assert.ok(p.online.includes("amy"));                               // the requester
+  assert.deepEqual(p.offline, ["gone"]);
+  // leaving with { offline: true } (tab closed) moves you from online to offline right away
+  await call("POST", "/api/presence", { user: "cy", client: "CY", project: "Board" });
+  assert.ok((await call("GET", "/api/project", B)).body.online.includes("cy"));
+  await call("POST", "/api/room/leave", { user: "cy", client: "CY", project: "Board", body: { offline: true } });
+  const after = (await call("GET", "/api/project", B)).body;
+  assert.ok(!after.online.includes("cy"));
+  assert.ok(after.offline.includes("cy"));                           // shown greyed out, not forgotten
+  // ...and the name is free again for another tab straight away
+  assert.equal((await call("POST", "/api/presence", { user: "cy", client: "OTHER", project: "Board" })).status, 200);
+});
+
+// ---------------------------------------------------------------------------------------------
+// API-11: game passwords, access tokens / invite codes, tab identity
+// ---------------------------------------------------------------------------------------------
+test("password game: create returns a token; requests without it get 401 AUTH; login needs the password", async () => {
+  const made = await call("POST", "/api/projects", { body: { name: "Secret", password: "hunter2" } });
+  assert.equal(made.status, 201);
+  assert.equal(made.body.hasPassword, true);
+  assert.match(made.body.token, /^[0-9a-f]{32}$/);
+  const token = made.body.token;
+
+  const noToken = await call("GET", "/api/project", { user: "kim", project: "Secret" });
+  assert.equal(noToken.status, 401);
+  assert.equal(noToken.body.code, "AUTH");
+  const withToken = await fetch(`http://localhost:${port}/api/project`, { headers: { "x-project": "Secret", "x-user": "kim", "x-token": token } });
+  assert.equal(withToken.status, 200);
+  const body = await withToken.json();
+  assert.equal(body.hasPassword, true);
+  assert.equal(body.inviteCode, token);
+
+  const login = (b) => call("POST", "/api/login", { body: { project: "secret", user: "kim", client: "K", ...b } });
+  const missing = await login({});
+  assert.equal(missing.status, 401);
+  assert.equal(missing.body.code, "PASSWORD");
+  assert.equal((await login({ password: "wrong" })).status, 401);
+  assert.equal((await login({ code: "0".repeat(32) })).status, 401);
+  const ok = await login({ password: "hunter2" });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.token, token);                                // same token every time (no storage needed)
+  const viaInvite = await login({ code: token });                     // invite link: no password needed
+  assert.equal(viaInvite.status, 200);
+  assert.equal(viaInvite.body.token, token);
+});
+
+test("password game: the token also works in the JSON body (sendBeacon) and the query string (EventSource)", async () => {
+  const token = (await call("POST", "/api/login", { body: { project: "Secret", user: "lu", client: "LU", password: "hunter2" } })).body.token;
+  const viaQuery = await fetch(`http://localhost:${port}/api/room?project=Secret&user=lu&client=LU&token=${token}`);
+  assert.equal(viaQuery.status, 200);
+  const viaBody = await fetch(`http://localhost:${port}/api/room/leave`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ project: "Secret", user: "lu", client: "LU", token }) });
+  assert.equal(viaBody.status, 200);
+  const badQuery = await fetch(`http://localhost:${port}/api/room?project=Secret&user=lu&client=LU&token=nope`);
+  assert.equal(badQuery.status, 401);
+});
+
+test("password change: host only, old tokens stop working, removing it opens the game again", async () => {
+  const old = (await call("POST", "/api/login", { body: { project: "Secret", user: "mo", client: "MO", password: "hunter2" } })).body.token;
+  const as = (user, client, token, extra = {}) => fetch(`http://localhost:${port}${extra.path || "/api/room/join"}`, {
+    method: extra.method || "POST",
+    headers: { "Content-Type": "application/json", "x-project": "Secret", "x-user": user, "x-client": client, "x-token": token },
+    body: (extra.method || "POST") === "GET" ? undefined : JSON.stringify(extra.body || {}),
+  });
+  assert.equal((await as("mo", "MO", old)).status, 200);                     // mo is host (first in)
+  assert.equal((await as("ned", "NED", old)).status, 200);
+  const guest = await as("ned", "NED", old, { path: "/api/project/password", method: "PUT", body: { password: "x" } });
+  assert.equal(guest.status, 403);
+  const spoof = await as("mo", "NOT-MO", old, { path: "/api/project/password", method: "PUT", body: { password: "x" } });
+  assert.equal(spoof.status, 403);                                           // right name, wrong tab
+
+  const changed = await as("mo", "MO", old, { path: "/api/project/password", method: "PUT", body: { password: "new-pass" } });
+  assert.equal(changed.status, 200);
+  const fresh = (await changed.json()).token;
+  assert.notEqual(fresh, old);
+  assert.equal((await as("mo", "MO", old, { path: "/api/room", method: "GET" })).status, 401);
+  assert.equal((await fetch(`http://localhost:${port}/api/room`, { headers: { "x-project": "Secret", "x-user": "mo", "x-client": "MO", "x-token": fresh } })).status, 200);
+
+  const removed = await as("mo", "MO", fresh, { path: "/api/project/password", method: "PUT", body: { password: "" } });
+  assert.equal((await removed.json()).token, null);
+  const open = await call("GET", "/api/project", { user: "mo", client: "MO", project: "Secret" });
+  assert.equal(open.status, 200);
+  assert.equal(open.body.hasPassword, false);
+  assert.equal(open.body.inviteCode, null);
+});
+
+test("open games: create/login return token null and need no token (unchanged behaviour)", async () => {
+  const made = await call("POST", "/api/projects", { body: { name: "Open", password: "" } });
+  assert.equal(made.body.token, null);
+  assert.equal(made.body.hasPassword, false);
+  const login = await call("POST", "/api/login", { body: { project: "Open", user: "ola", client: "O" } });
+  assert.equal(login.status, 200);
+  assert.equal(login.body.token, null);
+  assert.equal((await call("POST", "/api/projects", { body: { name: "Long", password: "p".repeat(101) } })).status, 400);
+  assert.equal((await call("POST", "/api/projects", { body: { name: "__proto__" } })).status, 400);
+});
+
+test("tab identity: room actions need x-client, and a name in use by one tab can't act from another", async () => {
+  await call("POST", "/api/projects", { body: { name: "Ident" } });
+  const noClient = await call("POST", "/api/room/join", { user: "pia", project: "Ident" });
+  assert.equal(noClient.status, 400);
+  assert.equal((await join("pia", "P1", "Ident")).status, 200);               // pia (P1) is host
+  assert.equal((await call("POST", "/api/tasks", { user: "pia", client: "P1", project: "Ident", body: { task: "X" } })).status, 201);
+  const hijack = await call("POST", "/api/room/start", { user: "pia", client: "EVIL", project: "Ident" });
+  assert.equal(hijack.status, 409);                                          // name already held by another tab
+  const noId = await call("POST", "/api/room/start", { user: "pia", project: "Ident" });
+  assert.equal(noId.status, 400);
+  assert.equal((await call("POST", "/api/room/start", { user: "pia", client: "P1", project: "Ident" })).status, 200);
+});
+
+// ---------------------------------------------------------------------------------------------
+// RT-2: Server-Sent Events
+// ---------------------------------------------------------------------------------------------
+// Opens GET /api/events and returns { next(), close() }; next() resolves with the next { event, data } frame.
+function openStream(query) {
+  const ctrl = new AbortController();
+  const frames = [], waiters = [];
+  let buf = "";
+  const push = (f) => { const w = waiters.shift(); if (w) w(f); else frames.push(f); };
+  const ready = fetch(`http://localhost:${port}/api/events?${new URLSearchParams(query)}`, { signal: ctrl.signal }).then(async (res) => {
+    if (res.status !== 200) { push({ status: res.status, data: await res.json() }); return res; }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    (async () => {
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let i;
+          while ((i = buf.indexOf("\n\n")) >= 0) {
+            const raw = buf.slice(0, i); buf = buf.slice(i + 2);
+            let event = "message", data = "";
+            for (const line of raw.split("\n")) {
+              if (line.startsWith("event:")) event = line.slice(6).trim();
+              else if (line.startsWith("data:")) data += line.slice(5).trim();
+            }
+            if (data) push({ event, data: JSON.parse(data) });
+          }
+        }
+      } catch { /* aborted */ }
+    })();
+    return res;
+  });
+  return {
+    ready,
+    next: (ms = 4000) => new Promise((resolve, reject) => {
+      const f = frames.shift();
+      if (f) return resolve(f);
+      const t = setTimeout(() => reject(new Error("no event within " + ms + "ms")), ms);
+      waiters.push((x) => { clearTimeout(t); resolve(x); });
+    }),
+    close: () => ctrl.abort(),
+  };
+}
+
+test("SSE: the stream sends the room state at once, pushes changes, and counts as being in the room", async () => {
+  await call("POST", "/api/projects", { body: { name: "Live" } });
+  await join("quin", "Q", "Live");
+  const s = openStream({ project: "Live", user: "quin", client: "Q" });
+  const first = await s.next();
+  assert.equal(first.event, "message");
+  assert.equal(first.data.status, "lobby");
+  assert.equal(first.data.host, "quin");
+  assert.equal(first.data.me.isHost, true);
+
+  await join("rae", "R", "Live");                                            // somebody else arrives
+  const second = await s.next();
+  assert.equal(second.data.participants.length, 2);
+  assert.ok(second.data.version > first.data.version);
+
+  // the stream is quin's heartbeat: the server keeps refreshing quin's lastSeen while it is open
+  const seen = async () => Date.parse((await call("GET", "/api/project", { user: "rae", client: "R", project: "Live" })).body.users.quin.lastSeen);
+  const before = await seen();
+  await new Promise((r) => setTimeout(r, 4200));                            // > TOUCH_WRITE_MS (3s) + one tick
+  assert.ok(await seen() > before, "lastSeen should move while the stream is open");
+  assert.equal((await room("rae", "R", "Live")).body.host, "quin");
+  s.close();
+});
+
+test("SSE: refuses a name used by another tab (409) and a protected game without a token (401)", async () => {
+  await join("sid", "S1", "Live");
+  const clash = openStream({ project: "Live", user: "sid", client: "S2" });
+  const r = await clash.next();
+  assert.equal(r.status, 409);
+  const token = (await call("POST", "/api/projects", { body: { name: "Locked", password: "pw" } })).body.token;
+  const prot = openStream({ project: "Locked", user: "x", client: "X" });
+  assert.equal((await prot.next()).status, 401);
+  const allowed = openStream({ project: "Locked", user: "x", client: "X", token });
+  assert.equal((await allowed.next()).data.project, "Locked");
+  allowed.close();
 });

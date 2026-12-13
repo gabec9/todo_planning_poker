@@ -16,6 +16,8 @@
     <form id="createForm" novalidate>
       <label class="field"><span class="label">Game name</span><input class="input" id="newProject" placeholder="e.g. Sprint 12 planning" autocomplete="off"></label>
       <label class="field"><span class="label">Your name</span><input class="input" id="newUser" placeholder="e.g. Sam" autocomplete="nickname" maxlength="40"></label>
+      <label class="field"><span class="label">Password (optional)</span><input class="input" id="newPass" type="password" placeholder="Leave empty for an open game" autocomplete="new-password" maxlength="100">
+        <span class="muted small">With a password, only people who know it (or have your invite link) can get in.</span></label>
 
       <div class="toggle-row"><span class="toggle-label" id="t1l">Auto-reveal cards</span>
         <button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="t1l" data-key="autoReveal"></button>
@@ -35,6 +37,7 @@
     <form id="joinForm" novalidate>
       <label class="field"><span class="label small">Game name</span><input class="input" id="project" autocomplete="off"></label>
       <label class="field"><span class="label small">Your name</span><input class="input" id="user" autocomplete="nickname" maxlength="40"></label>
+      <label class="field"><span class="label small">Password (only if the game has one)</span><input class="input" id="pass" type="password" autocomplete="current-password" maxlength="100"></label>
       <button class="btn btn-secondary btn-block" type="submit" id="joinBtn">Join game</button>
     </form>
 
@@ -52,11 +55,11 @@
     document.querySelectorAll(".switch").forEach((b) => b.onclick = () =>
       b.setAttribute("aria-checked", String(b.getAttribute("aria-checked") !== "true")));
 
-    async function enter(project, user) {
-      // login validates the name (required, not in use by another tab) and returns the canonical project name
-      const r = await api("/api/login", "POST", { user, project, client: clientId() });
-      sessionStorage.setItem("project", r.project);
-      sessionStorage.setItem("user", r.user);
+    async function enter(project, user, password) {
+      // login validates the name (required, not in use by another tab) and the password (API-11, if the game has one)
+      // and returns the canonical project name + the access token
+      const r = await api("/api/login", "POST", { user, project, client: clientId(), password: password || undefined });
+      saveSession(r);
       go("lobby.html");
     }
     function busy(btn, on) { btn.disabled = on; }
@@ -71,8 +74,9 @@
       document.querySelectorAll(".switch").forEach((b) => settings[b.dataset.key] = b.getAttribute("aria-checked") === "true");
       busy($("createBtn"), true);
       try {
-        await api("/api/projects", "POST", { name, settings });
-        await enter(name, user);          // auto-join after creating: you become the first one in the waiting room
+        const password = $("newPass").value;
+        await api("/api/projects", "POST", { name, settings, password });
+        await enter(name, user, password);          // auto-join after creating: you become the first one in the waiting room
       } catch (err) { msg.textContent = err.message; busy($("createBtn"), false); }
     };
     $("joinForm").onsubmit = async (e) => {
@@ -82,7 +86,11 @@
       if (!project) { msg.textContent = "Enter the game name."; return $("project").focus(); }
       if (!user) { msg.textContent = "Enter your name."; return $("user").focus(); }
       busy($("joinBtn"), true);
-      try { await enter(project, user); } catch (err) { msg.textContent = err.message; busy($("joinBtn"), false); }
+      try { await enter(project, user, $("pass").value); }
+      catch (err) {
+        msg.textContent = err.message; busy($("joinBtn"), false);
+        if (err.data && err.data.code === "PASSWORD") $("pass").focus();
+      }
     };
   </script>
 </body>

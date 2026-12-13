@@ -5,6 +5,7 @@
 // between db.read() and db.write() in a handler or two requests could interleave.
 const express = require("express");
 const path = require("path");
+const crypto = require("crypto");
 const db = require("./db");
 
 const app = express();
@@ -257,7 +258,7 @@ function roomState(project, me) {
     },
     participants,
     currentTask: task
-      ? { id: task.id, task: task.task, note: task.note, userStories: task.userStories, effort: task.effort, assignee: task.assignee }
+      ? { id: task.id, task: task.task, note: task.note, userStories: task.userStories, tags: task.tags, effort: task.effort, assignee: task.assignee }
       : null,
     revealed,
     votedCount: participants.filter(p => p.voted).length,
@@ -273,20 +274,51 @@ function roomState(project, me) {
 app.get("/", (req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 app.use(express.static(path.join(__dirname, "public"))); // absolute path: works from any cwd
 
-// "Auth": project name is the only gate. Client sends x-project, x-user and x-client headers
-// (sendBeacon can't set headers, so the same three may come in the JSON body as project/user/client).
-// TODO: replace with real sessions/cookies + passwords/invite codes later (API-11) - until then
-// "host only" is advisory because anyone can claim any name.
-function requireProject(req, res, next) {
+// ---- API-11: game passwords + access tokens / invite codes ----
+// A game may have a password (chosen on Create Game). Logging in with it - or with the invite code
+// from an invite link - returns an access token that every later request sends as x-token.
+// The token is an HMAC of the project + its password hash, so it needs no storage, survives restarts,
+// and stops working if the password is changed. Games without a password need no token (as before).
+const MAX_PASSWORD_LEN = 100;
+function hashPassword(password, salt = crypto.randomBytes(16).toString("hex")) {
+  return { salt, hash: crypto.scryptSync(String(password), salt, 32).toString("hex") };
+}
+function safeEqual(a, b) {
+  const x = Buffer.from(String(a ?? "")), y = Buffer.from(String(b ?? ""));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+function checkPassword(project, password) {
+  if (!project.auth) return true;
+  if (typeof password !== "string" || !password) return false;
+  return safeEqual(hashPassword(password, project.auth.salt).hash, project.auth.hash);
+}
+function accessToken(data, key, project) {
+  if (!project.auth) return null;
+  return crypto.createHmac("sha256", data.secret).update("pp1:" + key + ":" + project.auth.hash).digest("hex").slice(0, 32);
+}
+
+// "Auth": the project name (plus its access token if the game has a password) is the gate.
+// Client sends x-project, x-user, x-client and x-token headers. sendBeacon can't set headers and EventSource
+// can't either, so the same four may come in the JSON body or the query string as project/user/client/token.
+// Identity inside a game = display name + per-tab client id: a name is bound to the tab that is using it,
+// and room actions must send that tab's id, so nobody can act as (or as the host for) somebody else's tab.
+function param(req, header, name) {
   const body = req.body || {};
-  const key = db.keyOf(req.get("x-project") || body.project);
+  return req.get(header) || body[name] || (req.query ? req.query[name] : undefined) || "";
+}
+function requireProject(req, res, next) {
+  const key = db.keyOf(String(param(req, "x-project", "project")));
   const data = db.read();
-  if (!key || !data.projects[key]) return res.status(401).json({ error: "Unknown project" });
+  if (!key || !own(data.projects, key)) return res.status(401).json({ error: "Unknown project" });
+  const project = ensureProject(data.projects[key]);
+  if (project.auth && !safeEqual(param(req, "x-token", "token"), accessToken(data, key, project))) {
+    return res.status(401).json({ error: "This game is password protected - sign in again", code: "AUTH" });
+  }
   req.projectKey = key;
-  req.user = String(req.get("x-user") || body.user || "").trim();
-  req.clientId = String(req.get("x-client") || body.client || "").trim();
+  req.user = String(param(req, "x-user", "user")).trim();
+  req.clientId = String(param(req, "x-client", "client")).trim();
   req.data = data;
-  req.project = ensureProject(data.projects[key]);
+  req.project = project;
   next();
 }
 
@@ -301,7 +333,9 @@ function requireHost(req, res, next) {
   if (!req.user) {
     return res.status(401).json({ error: "User name required" });
   }
-  if (hostOf(req.project) !== req.user) {
+  // API-11: the name must be the host AND the request must come from the tab that holds that name
+  const u = own(req.project.users, req.user);
+  if (hostOf(req.project) !== req.user || !req.clientId || (u && u.clientId && u.clientId !== req.clientId)) {
     return res.status(403).json({ error: "Host permission required" });
   }
   next();
@@ -311,6 +345,8 @@ function requireHost(req, res, next) {
 function heartbeat(req, res, next) {
   req.dirty = false;
   if (validUser(req.user)) {
+    // API-11: acting in the room as somebody needs the tab id; without it the name check below could be skipped
+    if (!req.clientId) return res.status(400).json({ error: "Missing client id (x-client header)" });
     if (nameConflict(req.project, req.user, req.clientId)) return res.status(409).json({ error: conflictMsg(req.user) });
     if (touch(req.project, req.user, req.clientId)) req.dirty = true;
   }
@@ -327,6 +363,7 @@ function commit(req) {
   bumpVersion(req.project);
   reconcile(req.project); // e.g. auto-reveal / coffee close right after the change
   save(req);
+  notifyStreams(req.projectKey, req.data);   // RT-2: push the change to open event streams right away
 }
 
 // ---- API configuration ----
@@ -337,46 +374,103 @@ app.get("/api/config", (req, res) => {
 
 // ---- Login / project creation ----
 // Login: project name only (case-insensitive). User name is just a display label (LOBBY-10: required, and unique per tab).
+// API-11: a password-protected game also needs { password } or the invite code { code }; the answer carries
+// the access token (send it as x-token from then on). Open games return token: null.
 app.post("/api/login", (req, res) => {
-  const key = db.keyOf(req.body.project);
+  const key = db.keyOf(String(req.body.project || ""));
   const data = db.read();
-  if (!data.projects[key]) return res.status(404).json({ error: "Project not found" });
+  if (!key || !own(data.projects, key)) return res.status(404).json({ error: "Project not found" });
+  const project = ensureProject(data.projects[key]);
+  const token = accessToken(data, key, project);
+  if (project.auth) {
+    const { password, code } = req.body;
+    const viaCode = typeof code === "string" && code && safeEqual(code, token);
+    if (!viaCode && !checkPassword(project, password)) {
+      const error = password || code ? "Wrong password or invite code" : "This game needs a password";
+      return res.status(401).json({ error, code: "PASSWORD" });
+    }
+  }
   const user = String(req.body.user || "").trim();
   if (!validUser(user)) return res.status(400).json({ error: "Please enter your name" });
-  const project = ensureProject(data.projects[key]);
   if (nameConflict(project, user, String(req.body.client || "").trim())) {
     return res.status(409).json({ error: conflictMsg(user) });
   }
-  res.json({ project: project.name, user, settings: project.settings });
+  res.json({ project: project.name, user, settings: project.settings, token, hasPassword: !!project.auth });
 });
 
 app.post("/api/projects", (req, res) => {
-  const name = (req.body.name || "").trim();
+  const name = String(req.body.name || "").trim();
   const key = db.keyOf(name);
   if (!key) return res.status(400).json({ error: "Name required" });
+  if (key === "__proto__" || name.length > 80) return res.status(400).json({ error: "Pick a different game name" });
   const data = db.read();
-  if (data.projects[key]) return res.status(409).json({ error: "Project already exists" });
+  if (own(data.projects, key)) return res.status(409).json({ error: "Project already exists" });
+  // API-11: optional password (empty / missing = open game, like before)
+  const password = req.body.password == null ? "" : String(req.body.password);
+  if (password.length > MAX_PASSWORD_LEN) return res.status(400).json({ error: `Password is too long (max ${MAX_PASSWORD_LEN})` });
   // Q6: the three Create Game toggles (anything not a boolean falls back to the default)
   const settings = req.body.settings && typeof req.body.settings === "object" ? req.body.settings : {};
-  data.projects[key] = db.backfill({ name, note: "", tasks: [], settings });
+  const project = db.backfill({ name, note: "", tasks: [], settings, auth: password ? hashPassword(password) : null });
+  data.projects[key] = project;
   db.write(data);
-  res.status(201).json({ project: name, settings: data.projects[key].settings });
+  res.status(201).json({ project: name, settings: project.settings, token: accessToken(data, key, project), hasPassword: !!project.auth });
+});
+
+// PUT /api/project/password {password} (host, or anyone when nobody is in the room) -> set, change or ("") remove
+// the game password. Old tokens and invite codes stop working; the caller gets the new token back.
+app.put("/api/project/password", requireProject, (req, res) => {
+  const p = req.project;
+  const host = hostOf(p);
+  const isHostTab = host === req.user && !!req.clientId && own(p.users, host).clientId === req.clientId;
+  if (host && !isHostTab) return res.status(403).json({ error: "Only the host can change the password" });
+  const password = req.body.password == null ? "" : String(req.body.password);
+  if (password.length > MAX_PASSWORD_LEN) return res.status(400).json({ error: `Password is too long (max ${MAX_PASSWORD_LEN})` });
+  p.auth = password ? hashPassword(password) : null;
+  save(req);
+  res.json({ ok: true, hasPassword: !!p.auth, token: accessToken(req.data, req.projectKey, p) });
 });
 
 // ---- Group board ----
-// Returns the project, who is online, and tasks with votes hidden until revealed.
-// Filtering assigned/unassigned happens client-side; TODO: move server-side if lists get big.
+// Returns the project, who is online (and who was here before but is offline now), and tasks with votes
+// hidden until revealed.
+// Optional server-side filters (the board can also filter client-side):
+//   ?filter=all|unassigned|assigned|mine   (mine = assigned to x-user)
+//   ?tag=<tag>                             (tasks carrying that tag, case-insensitive)
+//   ?status=todo|done
+// `taskCount` is always the unfiltered total; `allTags` lists every tag used in the project (for the filter menu).
+const TASK_FILTERS = {
+  all: () => true,
+  unassigned: (t) => !t.assignee,
+  assigned: (t) => !!t.assignee,
+  mine: (t, user) => !!user && t.assignee === user,
+};
 app.get("/api/project", requireProject, (req, res) => {
   const project = req.project;
   const now = Date.now();
   if (reconcile(project)) save(req);
 
+  const filter = String(req.query.filter || "all");
+  if (!own(TASK_FILTERS, filter)) return res.status(400).json({ error: `filter must be one of ${Object.keys(TASK_FILTERS).join(", ")}` });
+  const status = req.query.status ? String(req.query.status) : null;
+  if (status && status !== "todo" && status !== "done") return res.status(400).json({ error: 'status must be "todo" or "done"' });
+  const tag = req.query.tag ? db.normalizeTags([String(req.query.tag)])[0] || null : null;
+
   const online = Object.entries(project.users || {})
     .filter(([, u]) => isFresh(u, ONLINE_WINDOW_MS, now))
     .map(([name]) => name);
   if (req.user && !online.includes(req.user)) online.push(req.user);
+  // Decision for the old "show offline users greyed out?" TODO: yes - everyone who has been at the board
+  // (has a lastSeen) but isn't online right now, most recently seen first, so the team knows who's around.
+  const offline = Object.entries(project.users || {})
+    .filter(([name, u]) => u.lastSeen && Date.parse(u.lastSeen) > 0 && !online.includes(name))
+    .sort((a, b) => Date.parse(b[1].lastSeen) - Date.parse(a[1].lastSeen))
+    .map(([name]) => name);
 
-  const tasks = project.tasks.map(({ votes = {}, revealed = false, ...t }) => ({
+  const allTags = [...new Set(project.tasks.flatMap((t) => t.tags))].sort();
+  const picked = project.tasks.filter((t) =>
+    TASK_FILTERS[filter](t, req.user) && (!tag || t.tags.includes(tag)) && (!status || t.status === status));
+
+  const tasks = picked.map(({ votes = {}, revealed = false, ...t }) => ({
     ...t,
     revealed,
     votedBy: Object.keys(votes),
@@ -398,7 +492,11 @@ app.get("/api/project", requireProject, (req, res) => {
     joined: !!req.user && actives.some(([n]) => n === req.user),
     isHost: !!req.user && req.user === host,
   };
-  res.json({ name: project.name, note: project.note, settings: project.settings, users, tasks, online, session });
+  res.json({
+    name: project.name, note: project.note, settings: project.settings, users, tasks, online, offline, session,
+    taskCount: project.tasks.length, allTags, hasPassword: !!project.auth,
+    inviteCode: accessToken(req.data, req.projectKey, project),   // goes into invite links (API-11); null for open games
+  });
 });
 
 // VOTE-1: new tasks start un-estimated (effort null) - the estimate now comes from voting.
@@ -419,6 +517,7 @@ app.post("/api/tasks", requireProject, (req, res) => {
     assignee: null,
     effort,
     userStories: String(req.body.userStories || ""),
+    tags: db.normalizeTags(req.body.tags),
     status: "todo",
     completedAt: null,
     votes: {},
@@ -428,6 +527,7 @@ app.post("/api/tasks", requireProject, (req, res) => {
   req.project.tasks.push(task);
   bumpVersion(req.project); // lobby/game "Tasks left" counts follow along
   save(req);
+  notifyStreams(req.projectKey, req.data);
   res.status(201).json(task);
 });
 
@@ -437,6 +537,7 @@ app.patch("/api/tasks/:id", requireProject, (req, res) => {
 
   for (const f of ["task", "note", "assignee"]) if (f in req.body) task[f] = req.body[f];
   if ("userStories" in req.body) task.userStories = String(req.body.userStories);
+  if ("tags" in req.body) task.tags = db.normalizeTags(req.body.tags);   // replaces the whole list
 
   if ("effort" in req.body) {
     const effort = parseEffort(req.body.effort);
@@ -468,6 +569,7 @@ app.patch("/api/tasks/:id", requireProject, (req, res) => {
   bumpVersion(req.project);
   reconcile(req.project);
   save(req);
+  notifyStreams(req.projectKey, req.data);
   res.json(task);
 });
 
@@ -509,7 +611,9 @@ app.post("/api/room/leave", requireProject, reconcileMw, (req, res) => {
   const sameTab = u && !(u.clientId && req.clientId && u.clientId !== req.clientId);
   if (sameTab) {
     u.leftAt = new Date().toISOString();
-    if (req.body && req.body.offline) u.lastSeen = new Date(0).toISOString();
+    // tab closed: just outside the online window -> name freed and off the online list at once,
+    // but still a real "last seen", so the board can show them greyed out as offline
+    if (req.body && req.body.offline) u.lastSeen = new Date(Date.now() - ONLINE_WINDOW_MS).toISOString();
     commit(req);
   } else if (req.dirty) save(req);
   res.json({ ok: true });
@@ -731,6 +835,7 @@ app.delete("/api/tasks/:id", requireProject, (req, res) => {
   bumpVersion(req.project);
   reconcile(req.project);
   save(req);
+  notifyStreams(req.projectKey, req.data);
   res.json({ ok: true, id: removed.id });
 });
 
@@ -750,7 +855,82 @@ app.post("/api/presence", requireProject, (req, res) => {
   res.json({ ok: true, lastSeen });
 });
 
-// TODO: decide if users who were ever seen (but offline) should still appear greyed out
+// (Offline users: GET /api/project returns them in `offline`; the board shows them greyed out.)
+
+// ---- RT-2: Server-Sent Events ----
+// GET /api/events?project=&user=&client=&token=  (EventSource can't send headers, so identity is in the query)
+// Streams the same payload as GET /api/room as `data:` messages, but only when the room's version changes.
+// An open stream counts as being in the room (it is the heartbeat), exactly like polling /api/room does.
+// Events: (default) room state · `fail` {status, error} then the stream closes (e.g. the name was taken).
+// Browsers without EventSource (or behind a proxy that buffers streams) fall back to polling - see public/api.js.
+const STREAM_TICK_MS = 1000;
+const STREAM_PING_MS = 15 * 1000;
+const streams = new Set();
+
+function sendState(conn, project) {
+  if (project.session.version === conn.version) return;
+  conn.version = project.session.version;
+  conn.res.write(`data: ${JSON.stringify(roomState(project, conn.user))}\n\n`);
+}
+function failStream(conn, status, error) {
+  conn.res.write(`event: fail\ndata: ${JSON.stringify({ status, error })}\n\n`);
+  conn.res.end();
+  streams.delete(conn);
+}
+// After a change made through the API: push it to every stream of that project right away.
+function notifyStreams(key, data) {
+  for (const conn of streams) {
+    if (conn.key !== key) continue;
+    const project = own(data.projects, key);
+    if (project) sendState(conn, project);
+  }
+}
+// Once a second: heartbeat for every open stream, reconcile (host succession, empty-room reset, auto-reveal),
+// then push whatever changed. One read + at most one write for all streams together (RT-4: no await in between).
+function streamTick() {
+  if (!streams.size) return;
+  const data = db.read();
+  let dirty = false;
+  const now = Date.now();
+  const touched = new Set();
+  for (const conn of [...streams]) {
+    const project = own(data.projects, conn.key);
+    if (!project || (project.auth && !safeEqual(conn.token, accessToken(data, conn.key, project)))) {
+      failStream(conn, 401, "This game is no longer available - sign in again");
+      continue;
+    }
+    if (validUser(conn.user)) {
+      if (nameConflict(project, conn.user, conn.clientId, now)) { failStream(conn, 409, conflictMsg(conn.user)); continue; }
+      if (touch(project, conn.user, conn.clientId)) dirty = true;
+    }
+    if (!touched.has(conn.key)) { touched.add(conn.key); if (reconcile(project)) dirty = true; }
+  }
+  if (dirty) db.write(data);
+  for (const conn of streams) {
+    const project = own(data.projects, conn.key);
+    if (project) sendState(conn, project);
+    if (now - conn.pingedAt >= STREAM_PING_MS) { conn.res.write(": ping\n\n"); conn.pingedAt = now; }   // keeps proxies from closing it
+  }
+}
+setInterval(streamTick, STREAM_TICK_MS).unref();
+
+app.get("/api/events", roomMw, (req, res) => {
+  if (req.dirty) save(req);
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache, no-transform",
+    "Connection": "keep-alive",
+    "X-Accel-Buffering": "no",
+  });
+  res.write("retry: 2000\n\n");
+  const conn = {
+    key: req.projectKey, user: req.user, clientId: req.clientId, token: String(param(req, "x-token", "token")),
+    res, version: -1, pingedAt: Date.now(),
+  };
+  streams.add(conn);
+  sendState(conn, req.project);
+  req.on("close", () => streams.delete(conn));
+});
 
 // ---- Effort summary ----
 // GET /api/project/effort -> [{ user, totalEffort, taskCount, doneEffort }] summed over tasks by assignee

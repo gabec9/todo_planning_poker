@@ -9,6 +9,8 @@
 <body>
   <!-- Figma frame 10 Tasks Panel as a page: "Tasks | n", add-task button, In progress / Completed columns of Task Items (UI-4).
        Kept (restyled, UI-5): assign Take/Release, filters, task detail + user stories, group notes, effort summary table, presence chips.
+       Tags ("Categorize" user story): add them on a task (hw, chore, work, ...) and filter the list by tag.
+       Presence: online people first, then people who were here before (offline) greyed out.
        The effort dropdowns are gone: the estimate comes from voting (VOTE-1..5). -->
   <main class="page">
     <div class="board-head"><h1 id="title"></h1></div>
@@ -22,6 +24,7 @@
     <form id="addForm" class="card" hidden>
       <label class="field"><span class="label small">Task</span><input class="input" id="taskText" placeholder="New task" required></label>
       <label class="field"><span class="label small">Note (optional)</span><input class="input" id="taskNote" placeholder="Task note"></label>
+      <label class="field"><span class="label small">Tags (optional, comma separated)</span><input class="input" id="newTags" placeholder="e.g. hw, chore, work"></label>
       <label class="field"><span class="label small">User stories (optional)</span><textarea class="textarea" id="newStories" rows="3" placeholder="As a ... I can ... so that ..."></textarea></label>
       <button class="btn btn-primary" type="submit">Add</button>
       <button class="btn btn-secondary" type="button" id="addCancel">Cancel</button>
@@ -36,6 +39,7 @@
       </div>
       <span class="muted small" id="roomInfo"></span>
     </div>
+    <div class="tags" id="tagFilter" role="group" aria-label="Filter by tag" style="margin:0 0 12px"></div>
 
     <div class="cols">
       <section><h3 class="col-title">In progress</h3><div class="items" id="openList"></div></section>
@@ -70,6 +74,7 @@
     let project = null;
     let detailId = null;                       // task currently open in the detail panel
     let filterValue = "all";
+    let tagFilter = null;                      // show only tasks with this tag (null = any)
     const me = sessionStorage.getItem("user");
 
     async function load() {
@@ -134,6 +139,7 @@
       el.innerHTML = `<div class="ti-id"><span>${esc(Shell.taskNo(project, t))}</span><span class="est">${t.effort != null ? "Estimate: " + esc(t.effort) : '<span class="muted" style="font-weight:400">Not estimated</span>'}</span></div>
         <div class="ti-title ti-click" tabindex="0" role="button" style="text-decoration:underline">${esc(t.task)}</div>
         ${t.note ? `<div class="ti-note">${esc(t.note)}</div>` : ""}
+        ${Shell.tagChips(t.tags)}
         <div class="ti-meta"><span>${t.assignee ? "Assigned to " + esc(t.assignee) : "Unassigned"}</span>${done && when ? `<span>Completed ${esc(when)}</span>` : ""}</div>`;
       const title = el.querySelector(".ti-click");
       title.onclick = () => openDetail(t.id);
@@ -157,8 +163,11 @@
       renderPresence();
       const f = filterValue;
       const open = project.tasks.filter((t) => t.status !== "done");
+      if (tagFilter && !(project.allTags || []).includes(tagFilter)) tagFilter = null;   // that tag no longer exists
       const shown = open.filter((t) =>
-        f === "all" ? true : f === "unassigned" ? !t.assignee : f === "assigned" ? !!t.assignee : t.assignee === me);
+        (f === "all" ? true : f === "unassigned" ? !t.assignee : f === "assigned" ? !!t.assignee : t.assignee === me) &&
+        (!tagFilter || (t.tags || []).includes(tagFilter)));
+      renderTagFilter();
       $("tasksTitle").textContent = "Tasks | " + project.tasks.length;
       document.querySelectorAll("#filter button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.f === f)));
 
@@ -176,14 +185,26 @@
     }
 
     function renderPresence() {
-      $("presence").innerHTML = project.online.map((n) => Shell.chip({ name: n, you: n === me, host: n === project.session.host })).join("");
+      $("presence").innerHTML =
+        project.online.map((n) => Shell.chip({ name: n, you: n === me, host: n === project.session.host })).join("") +
+        (project.offline || []).map((n) => Shell.chip({ name: n, offline: true })).join("");
+    }
+    function renderTagFilter() {
+      const tags = project.allTags || [];
+      const box = $("tagFilter");
+      box.hidden = !tags.length;
+      if (!tags.length) { box.innerHTML = ""; return; }
+      box.innerHTML = '<span class="small muted" style="margin-right:4px">Tags:</span>' +
+        `<button type="button" class="task-tag" data-tag="" aria-pressed="${!tagFilter}">All</button>` +
+        tags.map((t) => `<button type="button" class="task-tag" data-tag="${esc(t)}" aria-pressed="${t === tagFilter}">${esc(t)}</button>`).join("");
+      box.querySelectorAll("button").forEach((b) => b.onclick = () => { tagFilter = b.dataset.tag || null; render(); });
     }
     function renderCompleted() {
       const done = project.tasks.filter((t) => t.status === "done").sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
       $("doneCount").textContent = done.length;
       const list = $("doneList");
       list.innerHTML = "";
-      for (const t of done) list.append(taskCard(t));
+      for (const t of done) if (!tagFilter || (t.tags || []).includes(tagFilter)) list.append(taskCard(t));
       if (!done.length) list.innerHTML = '<p class="muted small">Nothing completed yet.</p>';
     }
 
@@ -205,13 +226,14 @@
         <div class="d-head"><h3 style="margin:0">Task details <span class="muted small">${esc(Shell.taskNo(project, t))}</span></h3><button class="btn btn-secondary btn-small" id="dClose" type="button">Close</button></div>
         <label class="d-row" style="display:block"><span class="small muted">Task</span><input class="input" id="dText" value="${esc(t.task)}"></label>
         <label class="d-row" style="display:block"><span class="small muted">Note</span><input class="input" id="dNote" value="${esc(t.note)}"></label>
+        <label class="d-row" style="display:block"><span class="small muted">Tags (comma separated)</span><input class="input" id="dTags" value="${esc((t.tags || []).join(", "))}" placeholder="e.g. hw, chore, work"></label>
         <label class="d-row" style="display:block"><span class="small muted">User stories</span><textarea class="textarea" id="dStories" rows="8">${esc(t.userStories)}</textarea></label>
         <div class="d-row"><button class="btn btn-primary btn-small" id="dSave" type="button">Save</button></div>
         <div class="d-row">Assignee: <b>${esc(t.assignee || "unassigned")}</b></div>
         <div class="d-row">Estimate: <b>${t.effort != null ? esc(t.effort) : "not estimated yet"}</b> <span id="dVote"></span></div>
         <div class="d-row">Status: <b>${isDone ? "Done" : "To do"}</b> <button class="btn btn-secondary btn-small" id="dDone" type="button"${!isDone && gate ? ` disabled title="${esc(gate)}"` : ""}>${isDone ? "Reopen" : "Done"}</button></div>`;
       if (!isDone) $("dVote").append(voteButton(t));      // VOTE-3: same button as in the list
-      const fields = () => ({ task: $("dText").value, note: $("dNote").value, userStories: $("dStories").value });
+      const fields = () => ({ task: $("dText").value, note: $("dNote").value, userStories: $("dStories").value, tags: Shell.parseTags($("dTags").value) });
       $("dClose").onclick = closeDetail;
       $("dSave").onclick = () => update(t.id, fields());
       $("dDone").onclick = () => update(t.id, { ...fields(), status: isDone ? "todo" : "done" });
@@ -248,8 +270,8 @@
       e.preventDefault();
       try {
         // VOTE-1: no effort - new tasks start un-estimated and get their estimate from voting
-        await api("/api/tasks", "POST", { task: $("taskText").value, note: $("taskNote").value, userStories: $("newStories").value });
-        $("taskText").value = $("taskNote").value = $("newStories").value = "";
+        await api("/api/tasks", "POST", { task: $("taskText").value, note: $("taskNote").value, userStories: $("newStories").value, tags: Shell.parseTags($("newTags").value) });
+        $("taskText").value = $("taskNote").value = $("newStories").value = $("newTags").value = "";
         $("addForm").hidden = true;
       } catch (err) { alert(err.message); }
       load();

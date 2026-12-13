@@ -5,5 +5,37 @@ Categorize	User	Add a tag to an item	I can organize what type of task			sort by 
 Play Planning Poker	User	Press start game	I can plan out effort and priority			
 Share	User	Share my board	I can share/delegates tasks			
 View Shared Board	Invited User	View a shared board	I can add and contribute to their work			
+Create Game	Host	Create a game with a name and my display name	My team has a room to estimate tasks in	High	3	Landing page > Start game > Create game. Game names are case-insensitive and must be unique. I land in the waiting room as host.
+Game Settings	Host	Turn auto-reveal, late joiners and coffee-break votes on or off when I create a game	The game runs the way my team likes	Medium	2	Three toggles on the Create game screen, all on by default.
+Password-Protected Game	Host	Set an optional password on my game and change or remove it later	Only my team can get into the game	Medium	5	Password is stored hashed. Changing it signs everyone out of old invite links. Only the host can change it.
+Invite Players	Host	Share an invite link or a QR code from the Invite Players panel	Teammates can join without typing the game name or password	High	3	Footer > Invite Players. The link carries an invite code for password games. Shows who is in the room.
+Join by Link	Invited User	Join from an invite link by entering only my name	I can get into the game quickly	High	2	join.html?project=...&code=... asks for a name only.
+Join by Name	User	Join an existing game by typing its name (and its password if it has one)	I can join without an invite link	High	2	Join form on the Create game page. Wrong or missing password is refused.
+Unique Names	User	Be stopped from using a name that someone else in the game is already using	Votes and presence never get mixed up between two people	Medium	2	Each browser tab has its own id; a name belongs to the tab using it until that tab has been gone ~30s.
+Waiting Room	User	Wait in a waiting room and see who else has joined	I know when everyone is ready to start	High	3	Player chips, player count, Waiting for host message. Updates live.
+Host Role	Host	Become host automatically when I am first in, and pass it on automatically when I leave	The game always has someone who can run it	High	5	Host = earliest-joined active player, worked out by the server. Next in line takes over within ~15s.
+Start Game	Host	Press Start game in the waiting room	Everyone moves to the voting screen at the same time	High	3	Needs at least one task without an estimate; otherwise shows First create tasks.
+Vote with Cards	User	Pick a card (0, 1, 2, 3, 5, 8, 13, 21, 40) and change it until the cards are revealed	I can give my estimate for the task	High	3	Selected card is raised. Last pick counts.
+Hidden Votes	User	See who has voted but not what they picked until the reveal	Nobody's estimate is swayed by anyone else's	High	3	Voted players show a dark face-down card. The server never sends other players' cards before the reveal.
+Reveal Cards	Host	Reveal the cards myself, or have them flip automatically when everyone has voted	We can see and discuss the results together	High	2	Auto-reveal is a game setting. The host can always force a reveal once someone has voted.
+Vote Results	User	See the vote distribution, the average and how much the team agrees	We can spot disagreements and talk about them	High	3	Bar chart per card, average, % agreement, every player's card face up.
+Revote	Host	Call a revote that clears everyone's cards	We can vote again after discussing	Medium	2	Asks Revote? first. The old round is kept in the task's history.
+Accept Estimate	Host	Accept a final estimate, prefilled with the card nearest the average	The task gets its effort and the game moves on to the next task	High	3	Saved as the task's estimate. When no task is left the game shows Tasks Complete.
+Tasks Complete	User	See a Tasks Complete screen when nothing is left to estimate	We know the session is finished and where to go next	Medium	1	Buttons: View summary, Back to board, New game (host only).
+End Game	Host	End the game and bring everyone back to the waiting room	We can stop early or start another round	Medium	2	End game link during play; New game on the Tasks Complete screen.
+Vote from Board	User	Press Join vote or Revote on a task on the board	That task is the next one we estimate	Medium	3	Join vote for tasks without an estimate, Revote for estimated ones. Replaces the old effort dropdowns.
+Late Joiners	User	Join a game that is already running and vote in the current round	I don't miss the session when I'm late	Low	2	Only when the game allows late joiners.
+Coffee Break	User	Ask the group to vote on a coffee break and see the results	We take a break when most people want one	Low	3	Footer coffee cup. Shows n out of m votes, then Yes/No percentages. The host can clear it.
+Task Details	User	Open a task to edit its text, note, tags and user stories	Everyone knows what the task involves	Medium	3	Detail panel on the board; user stories also show in the game's task box.
+Assign Task	User	Take or release a task	Everyone knows who is working on what	High	2	Take / Release buttons on each task.
+Complete Task	User	Mark a task done and reopen it if needed	The board shows real progress	High	2	A task needs an assignee and an estimate before it can be marked done. Completed tasks show the date.
+Filter Tasks	User	Filter the board by everyone's, unassigned, assigned or my tasks, and by tag	I can find the tasks I care about	Medium	2	Also available from the API: GET /api/project?filter=&tag=&status=.
+Effort Summary	User	See how many tasks and how much effort each person has, and how much is done	Work is shared fairly	Medium	3	Table on the board with an Unassigned row and totals.
+Group Notes	User	Write shared notes for the game	Decisions and agenda live next to the tasks	Low	1	Saved for everyone in the game.
+Who's Online	User	See who is online now and who was here before but is offline (greyed out)	I know who I can work with right now	Low	2	Presence chips on the board.
+Resume Game	User	Resume my game from the landing page	I can get back to where I was after browsing away	Medium	1	Goes to the waiting room, the game or the board depending on what is happening.
+Keep My Place	User	Refresh the page or step away briefly without losing my place in line	A page reload doesn't cost me the host role	Medium	2	About 15 seconds of grace.
+Live Updates	User	See joins, votes and results appear within a second without reloading	Playing feels like sitting at a real table	High	5	Server-Sent Events, with automatic fallback to polling once a second.
+How to Play	New User	Read a short tutorial	I understand planning poker before my first game	Low	1	Header > Tutorial.
 
 Hello

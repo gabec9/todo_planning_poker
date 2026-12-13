@@ -19,7 +19,8 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Tests for the TODO features in the Planning Poker server.
+ * Tests for the Planning Poker server: tasks, effort, presence, the waiting room / voting / coffee API,
+ * tags (categories), server-side filters, game passwords + invite codes (API-11) and the event stream (RT-2).
  *
  * The server is Node/Express, so each test starts a throwaway copy of it (own data.json,
  * random port) and calls the REST API over HTTP. Your real data.json is never touched.
@@ -45,8 +46,8 @@ class TodoApiTest {
         { "projects": { "demo": { "name": "Demo", "note": "",
           "users": { "stale": { "lastSeen": "%s" }, "fresh": { "lastSeen": "%s" } },
           "tasks": [
-            { "id": "a", "task": "A", "note": "", "assignee": "bob",  "effort": 5,    "status": "done", "completedAt": "2026-01-01T00:00:00.000Z" },
-            { "id": "b", "task": "B", "note": "", "assignee": "bob",  "effort": 3,    "status": "todo", "completedAt": null },
+            { "id": "a", "task": "A", "note": "", "assignee": "bob",  "effort": 5,    "status": "done", "completedAt": "2026-01-01T00:00:00.000Z", "tags": ["work"] },
+            { "id": "b", "task": "B", "note": "", "assignee": "bob",  "effort": 3,    "status": "todo", "completedAt": null, "tags": ["hw", "work"] },
             { "id": "c", "task": "C", "note": "", "assignee": "alice","effort": 8,    "status": "done", "completedAt": "2026-02-01T00:00:00.000Z" },
             { "id": "d", "task": "D", "note": "", "assignee": null,   "effort": 2,    "status": "todo", "completedAt": null },
             { "id": "e", "task": "E", "note": "", "assignee": "alice","effort": null, "status": "todo", "completedAt": null },
@@ -696,5 +697,181 @@ class TodoApiTest {
         assertEquals(403, strict("ann", "POST", "/api/room/coffee", "{}").status());
         join("ann");
         assertEquals(403, demo("zed", "POST", "/api/room/coffee", "{}").status());   // zed hasn't joined
+    }
+
+    // ======================================================================
+    // Tags ("Categorize" user story), server-side filters, offline users
+    // ======================================================================
+
+    private List<String> ids(JsonNode tasks) {
+        List<String> out = new ArrayList<>();
+        tasks.forEach(t -> out.add(t.get("id").asText()));
+        return out;
+    }
+
+    @Test
+    void tags_areNormalisedOnCreate_andReplacedOnPatch() throws Exception {
+        JsonNode t = call("POST", "/api/tasks", "x", "{\"task\":\"Laundry\",\"tags\":[\" Chore \",\"HOME\",\"chore\",\"\"]}").body();
+        assertEquals(List.of("chore", "home"), names(t.get("tags")));
+        JsonNode fromString = call("POST", "/api/tasks", "x", "{\"task\":\"Read\",\"tags\":\"hw, School\"}").body();
+        assertEquals(List.of("hw", "school"), names(fromString.get("tags")));
+        JsonNode patched = call("PATCH", "/api/tasks/" + t.get("id").asText(), "x", "{\"tags\":[\"work\"]}").body();
+        assertEquals(List.of("work"), names(patched.get("tags")));
+        assertEquals(0, call("POST", "/api/tasks", "x", "{\"task\":\"Plain\"}").body().get("tags").size());
+    }
+
+    @Test
+    void oldTasksWithoutTags_getAnEmptyList() throws Exception {
+        JsonNode d = task(call("GET", "/api/project", "x", null).body().get("tasks"), "d");
+        assertTrue(d.get("tags").isArray());
+        assertEquals(0, d.get("tags").size());
+    }
+
+    @Test
+    void projectFilters_byTag_assignee_andStatus() throws Exception {
+        JsonNode all = call("GET", "/api/project", "bob", null).body();
+        assertEquals(List.of("hw", "work"), names(all.get("allTags")));
+        assertEquals(7, all.get("taskCount").asInt());
+        assertEquals(List.of("a", "b"), ids(call("GET", "/api/project?tag=WORK", "bob", null).body().get("tasks")));
+        assertEquals(List.of("b"), ids(call("GET", "/api/project?tag=work&status=todo", "bob", null).body().get("tasks")));
+        assertEquals(List.of("a", "b"), ids(call("GET", "/api/project?filter=mine", "bob", null).body().get("tasks")));
+        assertEquals(List.of("a", "c"), ids(call("GET", "/api/project?status=done", "bob", null).body().get("tasks")));
+        assertEquals(List.of("d", "v", "r"), ids(call("GET", "/api/project?filter=unassigned", "bob", null).body().get("tasks")));
+        assertEquals(7, call("GET", "/api/project?tag=hw", "bob", null).body().get("taskCount").asInt());   // total stays unfiltered
+        assertEquals(400, call("GET", "/api/project?filter=bogus", "bob", null).status());
+    }
+
+    @Test
+    void offline_listsPeopleSeenBefore_butNotOnlineNow() throws Exception {
+        JsonNode p = call("GET", "/api/project", "dave", null).body();
+        assertEquals(List.of("stale"), names(p.get("offline")));
+        assertFalse(names(p.get("offline")).contains("fresh"));
+    }
+
+    // ======================================================================
+    // API-11: game passwords, access tokens / invite codes, tab identity
+    // ======================================================================
+
+    private Resp withToken(String project, String user, String client, String token, String method, String path, String jsonBody) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .header("Content-Type", "application/json")
+                .header("x-project", project);
+        if (user != null) b.header("x-user", user);
+        if (client != null) b.header("x-client", client);
+        if (token != null) b.header("x-token", token);
+        b.method(method, jsonBody == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(jsonBody));
+        HttpResponse<String> r = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+        return new Resp(r.statusCode(), JSON.readTree(r.body()));
+    }
+
+    private Resp login(String body) throws Exception {
+        return as("Demo", null, null, "POST", "/api/login", body);
+    }
+
+    @Test
+    void passwordGame_needsATokenForEveryRequest() throws Exception {
+        Resp made = as("Demo", null, null, "POST", "/api/projects", "{\"name\":\"Secret\",\"password\":\"hunter2\"}");
+        assertEquals(201, made.status());
+        assertTrue(made.body().get("hasPassword").asBoolean());
+        String token = made.body().get("token").asText();
+        assertEquals(32, token.length());
+
+        Resp without = as("Secret", "kim", "K", "GET", "/api/project", null);
+        assertEquals(401, without.status());
+        assertEquals("AUTH", without.body().get("code").asText());
+        Resp with = withToken("Secret", "kim", "K", token, "GET", "/api/project", null);
+        assertEquals(200, with.status());
+        assertEquals(token, with.body().get("inviteCode").asText());
+        assertEquals(401, withToken("Secret", "kim", "K", "nope", "GET", "/api/room", null).status());
+    }
+
+    @Test
+    void passwordGame_loginWithPasswordOrInviteCode() throws Exception {
+        String token = as("Demo", null, null, "POST", "/api/projects", "{\"name\":\"Secret\",\"password\":\"hunter2\"}").body().get("token").asText();
+        Resp missing = login("{\"project\":\"Secret\",\"user\":\"kim\",\"client\":\"K\"}");
+        assertEquals(401, missing.status());
+        assertEquals("PASSWORD", missing.body().get("code").asText());
+        assertEquals(401, login("{\"project\":\"Secret\",\"user\":\"kim\",\"client\":\"K\",\"password\":\"wrong\"}").status());
+        Resp ok = login("{\"project\":\"secret\",\"user\":\"kim\",\"client\":\"K\",\"password\":\"hunter2\"}");
+        assertEquals(200, ok.status());
+        assertEquals(token, ok.body().get("token").asText());
+        Resp invite = login("{\"project\":\"Secret\",\"user\":\"lu\",\"client\":\"L\",\"code\":\"" + token + "\"}");
+        assertEquals(200, invite.status());
+    }
+
+    @Test
+    void openGame_loginReturnsNoToken_andNeedsNone() throws Exception {
+        Resp r = login("{\"project\":\"Demo\",\"user\":\"ola\",\"client\":\"O\"}");
+        assertEquals(200, r.status());
+        assertTrue(r.body().get("token").isNull());
+        assertFalse(r.body().get("hasPassword").asBoolean());
+        assertTrue(call("GET", "/api/project", "ola", null).body().get("inviteCode").isNull());
+    }
+
+    @Test
+    void passwordChange_isHostOnly_andOldTokensStopWorking() throws Exception {
+        String old = as("Demo", null, null, "POST", "/api/projects", "{\"name\":\"Secret\",\"password\":\"hunter2\"}").body().get("token").asText();
+        assertEquals(200, withToken("Secret", "mo", "MO", old, "POST", "/api/room/join", "{}").status());   // host
+        assertEquals(200, withToken("Secret", "ned", "NED", old, "POST", "/api/room/join", "{}").status());
+        assertEquals(403, withToken("Secret", "ned", "NED", old, "PUT", "/api/project/password", "{\"password\":\"x\"}").status());
+        assertEquals(403, withToken("Secret", "mo", "FAKE", old, "PUT", "/api/project/password", "{\"password\":\"x\"}").status());
+
+        Resp changed = withToken("Secret", "mo", "MO", old, "PUT", "/api/project/password", "{\"password\":\"new-pass\"}");
+        assertEquals(200, changed.status());
+        String fresh = changed.body().get("token").asText();
+        assertNotEquals(old, fresh);
+        assertEquals(401, withToken("Secret", "mo", "MO", old, "GET", "/api/room", null).status());
+        assertEquals(200, withToken("Secret", "mo", "MO", fresh, "GET", "/api/room", null).status());
+
+        Resp removed = withToken("Secret", "mo", "MO", fresh, "PUT", "/api/project/password", "{\"password\":\"\"}");
+        assertTrue(removed.body().get("token").isNull());
+        assertEquals(200, as("Secret", "mo", "MO", "GET", "/api/project", null).status());
+    }
+
+    @Test
+    void roomActions_needTheTabId_andTheRightTab() throws Exception {
+        assertEquals(400, as("Demo", "pia", null, "POST", "/api/room/join", "{}").status());
+        join("ann");                                                           // ann-tab is host
+        assertEquals(409, as("Demo", "ann", "evil-tab", "POST", "/api/room/start", "{}").status());
+        assertEquals(400, as("Demo", "ann", null, "POST", "/api/room/start", "{}").status());
+        assertEquals(200, demo("ann", "POST", "/api/room/start", "{}").status());
+    }
+
+    // ======================================================================
+    // RT-2: Server-Sent Events
+    // ======================================================================
+
+    /** Reads frames from GET /api/events until one with a data: line arrives (or a 3s deadline passes). */
+    private JsonNode firstEvent(String query) throws Exception {
+        HttpRequest req = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/events?" + query)).GET().build();
+        HttpResponse<java.io.InputStream> r = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
+        try (var in = new java.io.BufferedReader(new java.io.InputStreamReader(r.body()))) {
+            if (r.statusCode() != 200) return JSON.createObjectNode().put("status", r.statusCode());
+            assertTrue(r.headers().firstValue("content-type").orElse("").startsWith("text/event-stream"));
+            long deadline = System.currentTimeMillis() + 3000;
+            String line;
+            while (System.currentTimeMillis() < deadline && (line = in.readLine()) != null) {
+                if (line.startsWith("data:")) return JSON.readTree(line.substring(5).trim());
+            }
+        }
+        fail("no event arrived");
+        return null;
+    }
+
+    @Test
+    void events_streamTheRoomStateRightAway() throws Exception {
+        join("ann");
+        JsonNode state = firstEvent("project=Demo&user=ann&client=ann-tab");
+        assertEquals("lobby", state.get("status").asText());
+        assertEquals("ann", state.get("host").asText());
+        assertTrue(state.get("me").get("isHost").asBoolean());
+    }
+
+    @Test
+    void events_refuseANameHeldByAnotherTab_andProtectedGamesWithoutAToken() throws Exception {
+        join("ann");
+        assertEquals(409, firstEvent("project=Demo&user=ann&client=other-tab").get("status").asInt());
+        as("Demo", null, null, "POST", "/api/projects", "{\"name\":\"Locked\",\"password\":\"pw\"}");
+        assertEquals(401, firstEvent("project=Locked&user=x&client=X").get("status").asInt());
     }
 }

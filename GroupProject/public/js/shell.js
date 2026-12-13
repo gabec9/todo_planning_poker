@@ -13,13 +13,20 @@
   // Display ids like "PP-3": position in the project's task list.
   Shell.taskNo = (project, task) => "PP-" + (project.tasks.findIndex((t) => t.id === task.id) + 1);
 
-  Shell.chip = ({ name, you, host }) =>
-    `<span class="chip${you ? " is-you" : ""}"><img src="${icon("avatar")}" alt=""><span class="name">${esc(name)}${you ? " (you)" : ""}</span>${host ? '<span class="tag">host</span>' : ""}</span>`;
+  // Categories on a task ("Categorize" user story). Optional onclick handler name is not used: filtering is done by the board.
+  Shell.tagChips = (tags) => (tags && tags.length
+    ? `<span class="tags">${tags.map((t) => `<span class="task-tag">${esc(t)}</span>`).join("")}</span>` : "");
+  // Parses what people type in a tags box: "hw, chore" -> ["hw", "chore"] (the server normalises again)
+  Shell.parseTags = (text) => String(text || "").split(",").map((t) => t.trim()).filter(Boolean);
+
+  Shell.chip = ({ name, you, host, offline }) =>
+    `<span class="chip${you ? " is-you" : ""}${offline ? " is-offline" : ""}"${offline ? ' title="offline"' : ""}><img src="${icon("avatar")}" alt=""><span class="name">${esc(name)}${you ? " (you)" : ""}</span>${host ? '<span class="tag">host</span>' : ""}</span>`;
 
   Shell.taskBox = (t) => `
     <div class="task-box">
       <div class="tb-label">Task:</div>
       <div class="tb-title">${esc(t.task)}</div>
+      ${Shell.tagChips(t.tags)}
       ${t.note ? `<div class="tb-note">${esc(t.note)}</div>` : ""}
       ${t.userStories ? `<details><summary>User stories</summary><p>${esc(t.userStories)}</p></details>` : ""}
     </div>`;
@@ -35,7 +42,7 @@
 
   Shell.taskItem = (project, t, { href } = {}) => {
     const inner = `<div class="ti-id"><span>${esc(Shell.taskNo(project, t))}</span>${t.effort != null ? `<span class="est">Est. ${esc(t.effort)}</span>` : ""}</div>
-      <div class="ti-title">${esc(t.task)}</div>${t.note ? `<div class="ti-note">${esc(t.note)}</div>` : ""}`;
+      <div class="ti-title">${esc(t.task)}</div>${t.note ? `<div class="ti-note">${esc(t.note)}</div>` : ""}${Shell.tagChips(t.tags)}`;
     return href ? `<a class="task-item" href="${esc(href)}">${inner}</a>` : `<div class="task-item">${inner}</div>`;
   };
 
@@ -161,6 +168,7 @@
       <form id="sheetAdd" class="card" ${keepForm ? "" : "hidden"}>
         <label class="field"><span class="label small">Task</span><input class="input" id="saTask" required></label>
         <label class="field"><span class="label small">Note (optional)</span><input class="input" id="saNote"></label>
+        <label class="field"><span class="label small">Tags (optional, comma separated)</span><input class="input" id="saTags" placeholder="e.g. hw, chore, work"></label>
         <button class="btn btn-primary btn-small" type="submit">Add</button> <span class="form-error" id="saErr" role="alert"></span>
       </form>
       <div class="cols">
@@ -173,7 +181,7 @@
     form.onsubmit = async (e) => {
       e.preventDefault();
       try {
-        await api("/api/tasks", "POST", { task: $("#saTask", b).value, note: $("#saNote", b).value });
+        await api("/api/tasks", "POST", { task: $("#saTask", b).value, note: $("#saNote", b).value, tags: Shell.parseTags($("#saTags", b).value) });
         Shell.toast("Task added");
         if (Shell.opts.onTasksChanged) Shell.opts.onTasksChanged();
         sheetRenderers.tasks(true);
@@ -182,7 +190,11 @@
   };
 
   // --- Invite (frame 03): link + QR + who is in the room ---
-  Shell.inviteLink = () => `${location.origin}/join.html?project=${encodeURIComponent(sess().project || "")}`;
+  // API-11: for a password-protected game the link carries the invite code, so invited people don't need the password
+  Shell.inviteLink = () => {
+    const code = sessionStorage.getItem("token");
+    return `${location.origin}/join.html?project=${encodeURIComponent(sess().project || "")}${code ? "&code=" + encodeURIComponent(code) : ""}`;
+  };
   function loadQr() {
     return new Promise((resolve) => {
       if (window.qrcode) return resolve();
@@ -199,6 +211,7 @@
         <h2>Invite players</h2>
         <label class="field"><span class="label small">Invite link</span><span class="row-input"><input class="input" id="invLink" readonly value="${esc(link)}"><button class="btn btn-secondary" type="button" data-copy="invLink">Copy link</button></span></label>
         <label class="field"><span class="label small">Game name (to join from the Join screen)</span><span class="row-input"><input class="input" id="invName" readonly value="${esc(sess().project)}"><button class="btn btn-secondary" type="button" data-copy="invName">Copy name</button></span></label>
+        ${sessionStorage.getItem("token") ? '<p class="notice small">This game has a password. The invite link includes an invite code, so whoever has the link can join without it - share it only with your team. People using the Join screen need the password.</p>' : ""}
         <h3>People with access:</h3><div id="invPeople" class="chips"></div>
         <h3 style="margin-top:20px">QR Code</h3><div id="invQr" aria-label="QR code for the invite link"></div>`;
       b.querySelectorAll("[data-copy]").forEach((btn) => btn.onclick = async () => {

@@ -4,8 +4,10 @@ Goal: skin the site with the Figma wireframes (`Planning Poker.fig`), replace th
 with a **Join vote / Revote** button that opens the poker game UI, and add a **waiting room** so people vote
 together in real time (first person in gets the **Start game** button).
 
-**Status:** the UI, waiting room, voting, real-time sync and API are built (checked below). Still open: DS-1, RT-2 (SSE), API-11 (real auth), TEST-6 (manual checklist), DOC-2.
-Search the code for `TODO(` to jump to anything left.
+**Status:** everything below is built and tested except **DS-1**, which needs the Figma app itself (see the note there).
+RT-2 (SSE), API-11 (passwords / invite codes / tab identity), TEST-6 (checklist) and DOC-2 are done, plus the
+"Categorize" user story (task tags) and the two leftover code TODOs (server-side filters, offline users).
+There are no `TODO` comments left in the code.
 
 Related docs: [`design/FRAME_MAP.md`](design/FRAME_MAP.md) (Figma → pages) ·
 [`docs/LOBBY_AND_GAME_FLOW.md`](docs/LOBBY_AND_GAME_FLOW.md) (waiting room, round rules, API + data model sketch) ·
@@ -29,7 +31,7 @@ Change any of these by editing the noted place. Details in `docs/LOBBY_AND_GAME_
 ## 1. Design assets & design system (DS)
 - [x] Export every Figma frame + component to PNG/SVG → `GroupProject/public/images/figma/` (done; the .fig had no embedded raster images — `images/` inside it is empty)
 - [x] Extract Figma variables → `design/tokens.json` (done)
-- [ ] **DS-1** Re-export from Figma itself if any frame looks off (my renderer is wireframe-grade; see `design/tools/README.md`)
+- [ ] **DS-1** Re-export from Figma itself if any frame looks off (my renderer is wireframe-grade; see `design/tools/README.md`). *Can't be done from code: needs someone with the Figma desktop/web app to open `Planning Poker.fig` and use File -> Export. The current exports are good enough for every page built so far.*
 - [x] **DS-2** Export logo, avatar, coffee-cup, task-list and chevron icons as standalone SVGs → `public/images/icons/`
 - [x] **DS-3** Export the landing illustration (people around table) as standalone SVG
 - [x] **DS-4** Produce real images for the *How to play* frame (currently two gray X placeholders)
@@ -78,7 +80,7 @@ Dropdown locations to remove in `board.html`: `#newEffort` (add-task form), per-
 ## 5. Real-time sync (RT)
 Current board polls every 5s and pauses while typing — too slow for synchronized voting.
 - [x] **RT-1** `GET /api/room?since=<version>` returns the full room state, or `304`-style "no change". Poll every ~1s on lobby/game pages. Bump `session.version` on every mutation.
-- [ ] **RT-2** *(optional upgrade)* Server-Sent Events (`GET /api/events`) with no new deps. Note: `EventSource` can't send the `x-project`/`x-user` headers — pass them as query params or cookie.
+- [x] **RT-2** Server-Sent Events (`GET /api/events?project=&user=&client=&token=`), no new deps. Identity goes in the query string (EventSource can't send headers). The stream pushes room state right after every change and once a second for time-based changes (host hand-over, empty-room reset), and counts as the heartbeat. `public/api.js` `pollRoom()` uses it by default and falls back to 1s polling if the stream can't open or keeps dropping (force polling with `sessionStorage.noSse = "1"`).
 - [x] **RT-3** Hide other players' cards until reveal (server already strips `votes` when `revealed === false`; keep that invariant and test it)
 - [x] **RT-4** Concurrency: `db.js` is sync read-modify-write of one JSON file, so handlers are atomic in one process. Don't introduce `await` between `db.read()` and `db.write()` in new handlers.
 - [x] **RT-5** Write churn: presence already rewrites `data.json` every 10s per user; consider keeping lobby/presence in memory and persisting only tasks/votes/efforts
@@ -95,7 +97,12 @@ See flow doc for payloads.
 - [x] **API-8** Coffee break: `POST /api/room/coffee`, `POST /api/room/coffee/vote`, results in room state
 - [x] **API-9** Unify the card list (`fib` in `server.js` and `FIB` in `board.html`) into one source served by `GET /api/config`
 - [x] **API-10** Compute `average`, `distribution`, `agreement` server-side for results (06)
-- [x] **API-11** Existing known TODOs stay: real sessions/passwords/invite codes (header spoofing means "host only" is advisory until then)
+- [x] **API-11** Real access control without accounts:
+  - **Game password** (optional, Create Game screen): stored as a salted scrypt hash. `POST /api/login` needs `{password}` or the invite code `{code}` and returns an access **token**; every request then sends it as `x-token` (or `token` in the body / query string for sendBeacon / EventSource). No token -> `401 {code:"AUTH"}`. Open games work exactly as before (`token: null`).
+  - **Invite code** = the token. The invite link becomes `join.html?project=...&code=...`, so invited people skip the password.
+  - `PUT /api/project/password {password}` (host only; `""` removes it) changes it, which invalidates old tokens and invite links.
+  - **Tab identity**: room actions must send `x-client`, and a name is bound to the tab using it, so nobody can act as another player - or as the host - by typing their name. `requireHost` checks the tab too.
+  - Still not accounts: anyone who knows the game password can pick any *free* name. Good enough for a team tool; real user accounts would be the next step.
 
 ## 7. Tests & docs (TEST / DOC)
 Existing: `GroupProject/tests/TodoApiTest.java` (starts the server, 15 tests, 6 skipped). Keep passing — new endpoints are additive.
@@ -104,9 +111,15 @@ Existing: `GroupProject/tests/TodoApiTest.java` (starts the server, 15 tests, 6 
 - [x] **TEST-3** Vote hidden until reveal; one vote per user, last write wins until reveal; vote after reveal rejected
 - [x] **TEST-4** Revote clears votes and increments round; accept writes Fibonacci `effort`; non-Fibonacci rejected
 - [x] **TEST-5** Un-skip / review the 6 skipped tests
-- [ ] **TEST-6** Manual two-browser checklist (host + guest) for lobby → vote → reveal → revote → accept
+- [x] **TEST-6** Manual two-browser checklist (host + guest): [`docs/MANUAL_TEST_CHECKLIST.md`](docs/MANUAL_TEST_CHECKLIST.md). Every step was run in two isolated headless-Chrome sessions and passed.
 - [x] **DOC-1** Update `README.md` layout + API once built
-- [ ] **DOC-2** Mention `PORT=3001 npm start` for running two instances is *not* how to test multiplayer — use two browser profiles
+- [x] **DOC-2** README + checklist: `PORT=3001 npm start` starts a *separate* server with its own data, so it is *not* how to test multiplayer — use two browser profiles / a private window against one server
+
+## 8. User stories & leftovers (STORY)
+- [x] **STORY-1** "Categorize" user story: tasks have **tags** (`hw`, `chore`, `work`, ...). Add them in the add-task form, the Tasks sheet or the task detail panel (comma separated); they show as chips on task items and in the game's Task Box; the board has a tag filter row. Server: `tags` on `POST/PATCH /api/tasks` (array or comma string; trimmed, lowercased, unique, max 10 x 24 chars).
+- [x] **STORY-2** Old code TODO "move filtering server-side if lists get big": `GET /api/project?filter=all|unassigned|assigned|mine&tag=&status=todo|done`, plus `taskCount` (unfiltered) and `allTags`.
+- [x] **STORY-3** Old code TODO "should offline users appear greyed out?": yes. `GET /api/project` returns `offline` (seen before, not online now, most recent first) and the board shows them greyed out. Closing the tab moves you there at once (and frees your name).
+- [x] **STORY-4** `userStories.txt` lists every built feature as a user story with priority and story points.
 
 ## Implementation notes
 - **Q1:** 9 cards (0,1,2,3,5,8,13,21,40), served from `GET /api/config`; the board no longer has its own list.
@@ -114,7 +127,8 @@ Existing: `GroupProject/tests/TodoApiTest.java` (starts the server, 15 tests, 6 
 - **Q5:** invite = link to `join.html?project=...` + QR code (vendored MIT lib `public/js/vendor/qrcode.js`, **no new npm dependency**).
 - **Q7:** the site is called "Planning Poker" everywhere.
 - Room logic lives in `server.js` + `db.js` (not `rooms.js`, which was removed) because `TodoApiTest.java` only copies those two files into its temp dir.
-- Node tests for the room API: `cd GroupProject && node --test tests/room-flow.test.js`.
+- Node tests for the room API: `cd GroupProject && node --test tests/room-flow.test.js` (22 tests).
+- Java tests: `cd GroupProject/tests && mvn test` (59 tests, none skipped).
 
 ## Suggested order
 1. Decisions (Q1–Q9) → 2. DS-5..8 (CSS + shell) → 3. API-1,3..7 + LOBBY-1..4 → 4. `lobby.html` + `game.html` (VOTE-6..9, LOBBY-5..7) with RT-1 →

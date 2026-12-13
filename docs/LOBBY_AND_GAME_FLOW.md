@@ -1,6 +1,8 @@
 # Waiting room + synchronous voting — design sketch
 
-Plan only; nothing here is built. Item IDs refer to `/TODO.md`.
+This started as the plan; it is now **built** (see `GroupProject/README.md` for the final API). Item IDs refer to `/TODO.md`.
+Differences from the sketch: room state can also be streamed over SSE (`GET /api/events`, RT-2), games can have a password
+and invite code (API-11), and tasks have `tags`.
 
 ## Flow
 ```
@@ -70,10 +72,10 @@ task.history = [ { "round": 1, "votes": {}, "average": 3.66, "agreedEffort": 3 }
 | `POST /api/room/coffee` / `/coffee/vote` | `{ yes }` | open poll / cast vote |
 
 ## Gotchas found while reading the code
-- `x-user` is a self-declared label, so two people named the same collide, and anyone can claim to be host by guessing names. Real fix is the existing "sessions/cookies" TODO; until then host checks are advisory.
-- `login.html` runs `sessionStorage.clear()` on load, so opening it mid-game drops your session.
+- `x-user` is a self-declared label, so two people named the same collide, and anyone can claim to be host by guessing names. *Fixed:* names are bound to a per-tab client id (LOBBY-10, API-11) and games can have a password.
+- `login.html` used to run `sessionStorage.clear()` on load, so opening it mid-game dropped your session. *Fixed:* it no longer clears anything.
 - `board.html` skips auto-refresh while an `INPUT/TEXTAREA/SELECT` is focused — don't reuse that loop for voting.
-- `EventSource` cannot set custom headers (RT-2).
+- `EventSource` cannot set custom headers (RT-2). *Handled:* `/api/events` takes project/user/client/token in the query string.
 - Presence writes the whole `data.json` every 10s per user (RT-5).
 
 ## Open questions

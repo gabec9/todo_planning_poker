@@ -1,6 +1,7 @@
 // JSON-file "database". Shape (v3, current):
 // { "projects": { "<lowercased name>": {
 //     "name": "...", "note": "...",
+//     "auth": null,            // optional game password: { "salt": "hex", "hash": "hex" } (scrypt); null = open game
 //     "settings": { "autoReveal": true, "lateJoiners": true, "coffee": true },   // chosen on the Create Game screen
 //     "joinCounter": 3,        // last join sequence handed out (monotonic; host = lowest active joinSeq)
 //     "users": { "<name>": {
@@ -23,24 +24,44 @@
 //       "id": "", "task": "", "note": "", "assignee": null,
 //       "effort": null,          // number|null, the agreed/final estimate
 //       "userStories": "",       // shown when a task is clicked
+//       "tags": [],              // categories, e.g. ["hw", "chore", "work"] (lowercase, unique)
 //       "status": "todo",        // "todo" | "done"
 //       "completedAt": null,     // ISO string|null, set when status becomes "done"
 //       "votes": {},             // poker round: { "<user>": card }
 //       "revealed": false,       // true once cards are flipped
 //       "history": []            // finished rounds: { round, votes, average, agreedEffort }
 //     } ]
-// } } }
+// } },
+//   "secret": "hex"            // server key that signs access tokens / invite codes (created on first run)
+// }
 // Old data.json files still load: read() backfills any missing field (see backfill()).
 const fs = require("fs");
+const crypto = require("crypto");
 const FILE = require("path").join(__dirname, "data.json");
 
 const keyOf = (name) => (name || "").trim().toLowerCase(); // case-insensitive project lookup
 
 const DEFAULT_SETTINGS = { autoReveal: true, lateJoiners: true, coffee: true };
 
+// Tags: accept an array or a comma-separated string; trim, lowercase, drop empties/duplicates.
+// Limits keep the board readable: at most MAX_TAGS tags of at most MAX_TAG_LEN characters each.
+const MAX_TAGS = 10;
+const MAX_TAG_LEN = 24;
+function normalizeTags(raw) {
+  const list = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : [];
+  const out = [];
+  for (const item of list) {
+    const tag = String(item ?? "").trim().toLowerCase().replace(/\s+/g, " ").slice(0, MAX_TAG_LEN);
+    if (tag && !out.includes(tag)) out.push(tag);
+    if (out.length === MAX_TAGS) break;
+  }
+  return out;
+}
+
 // Fills in anything missing on one project. ??= only fills null/undefined, so existing values are kept.
 function backfill(p) {
   p.note ??= "";
+  p.auth ??= null;
   p.users ??= {};
   p.tasks ??= [];
 
@@ -74,6 +95,7 @@ function backfill(p) {
     t.assignee ??= null;
     t.effort ??= null;
     t.userStories ??= "";
+    t.tags = normalizeTags(t.tags);
     t.status ??= "todo";
     t.completedAt ??= null;
     t.votes ??= {};
@@ -88,6 +110,11 @@ function read() {
   const data = JSON.parse(fs.readFileSync(FILE, "utf8"));
   data.projects ??= {};
   for (const p of Object.values(data.projects)) backfill(p);
+  // The signing key must be stable across requests, so a newly made one is saved straight away.
+  if (typeof data.secret !== "string" || data.secret.length < 32) {
+    data.secret = crypto.randomBytes(32).toString("hex");
+    write(data);
+  }
   return data;
 }
 
@@ -98,4 +125,4 @@ function write(data) {
   fs.renameSync(tmp, FILE);
 }
 
-module.exports = { read, write, keyOf, backfill, DEFAULT_SETTINGS };
+module.exports = { read, write, keyOf, backfill, normalizeTags, DEFAULT_SETTINGS, MAX_TAGS, MAX_TAG_LEN };

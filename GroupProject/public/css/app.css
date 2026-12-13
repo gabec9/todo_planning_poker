@@ -133,6 +133,15 @@ button { cursor: pointer; }
 .chip img { width: 36px; height: 36px; }
 .chip .tag { font-size: 12px; color: var(--gray-500); border: var(--stroke) solid var(--gray-300); border-radius: 10px; padding: 0 6px; }
 .chip.is-you .name { font-weight: 700; }
+.chip.is-offline { color: var(--gray-500); }                 /* seen before, not online now */
+.chip.is-offline img { opacity: .4; filter: grayscale(1); }
+
+/* Task tags / categories ("Categorize" user story) */
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.task-box .tags { justify-content: center; margin-bottom: 6px; }
+.task-tag { display: inline-block; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 10px; background: var(--gray-100, #f3f3f3); border: var(--stroke) solid var(--gray-300); color: var(--gray-600); }
+button.task-tag { cursor: pointer; font-family: inherit; }
+button.task-tag[aria-pressed="true"] { background: var(--gray-900); border-color: var(--gray-900); color: var(--white); }
 .chips-col { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin-bottom: 12px; min-height: 8px; }
 
 /* Task box (400x120 in the frame) */
