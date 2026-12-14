@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Dancing+Script:wght@400;500;600;700&display=swap');
 /* Planning Poker - shared stylesheet (DS-5/DS-6).
    Values come from /design/tokens.json (Figma variables): Inter, grays #1e1e1e #303030 #757575 #d9d9d9 #f3f3f3,
    8px radius, 1px strokes. Layout = centered 768px column (Q9); the pieces reflow below ~600px. */
@@ -304,7 +305,10 @@ body {
   border-color: var(--poker-red);
 }
 
-.app-header .brand img,
+.app-header .brand img {
+  filter: none;
+}
+
 .player-btn .chev,
 .app-footer img {
   filter: brightness(0) invert(1);
@@ -494,4 +498,89 @@ body {
 .tcard.is-revealed .face {
   background: white;
   color: var(--poker-red);
+}
+
+/* ---------- Player Avatar Selection ---------- */
+
+.avatar-picker {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin: 10px 0 20px;
+}
+
+.avatar-option {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.avatar-option input {
+  position: absolute;
+  opacity: 0;
+}
+
+.avatar-choice {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 56px;
+  background: white;
+  border: 2px solid #ded9da;
+  border-radius: 12px;
+  font-size: 30px;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.avatar-option:hover .avatar-choice {
+  border-color: #b91c36;
+}
+
+.avatar-option input:checked + .avatar-choice {
+  background: #fff0f2;
+  border-color: #b91c36;
+}
+
+.avatar-option input:focus-visible + .avatar-choice {
+  outline: 2px solid #18181b;
+  outline-offset: 3px;
+}
+
+/* Avatars displayed alongside player names */
+
+.player-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #fff0f2;
+  border: 1px solid #b91c36;
+  font-size: 23px;
+  line-height: 1;
+}
+
+.tcard .player-avatar {
+  margin: 8px auto 4px;
+}
+/* ---------- Deck of Stories Title Font ---------- */
+
+.app-header .brand span {
+  font-family: 'Dancing Script', cursive;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+/* ---------- Landing Page Title ---------- */
+
+h1.landing-title {
+  font-family: 'Dancing Script', cursive;
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #18181b;
 }

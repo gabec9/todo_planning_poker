@@ -405,27 +405,32 @@
       "note": "",
       "tasks": [
         {
-          "id": "mxmmzbst",
-          "task": "testing task",
+          "id": "mxmo5i5u",
+          "task": "adding task",
           "note": "",
           "assignee": null,
-          "effort": 8,
+          "effort": null,
           "userStories": "",
           "tags": [],
           "status": "todo",
           "completedAt": null,
           "votes": {},
           "revealed": false,
-          "history": [
-            {
-              "round": 1,
-              "votes": {
-                "charlotte": 3
-              },
-              "average": 3,
-              "agreedEffort": 8
-            }
-          ]
+          "history": []
+        },
+        {
+          "id": "mxmo7r9m",
+          "task": "testing task",
+          "note": "",
+          "assignee": null,
+          "effort": null,
+          "userStories": "",
+          "tags": [],
+          "status": "todo",
+          "completedAt": null,
+          "votes": {},
+          "revealed": false,
+          "history": []
         }
       ],
       "settings": {
@@ -436,11 +441,12 @@
       "auth": null,
       "users": {
         "charlotte": {
-          "joinSeq": 2,
-          "joinedAt": "2026-12-14T02:24:42.200Z",
-          "leftAt": "2026-12-14T02:24:47.805Z",
-          "lastSeen": "2026-12-14T02:25:48.585Z",
-          "clientId": "1a99d498-d381-4802-a4ce-e109c215d839"
+          "joinSeq": 5,
+          "joinedAt": "2026-12-14T02:55:33.455Z",
+          "leftAt": "2026-12-14T02:57:40.611Z",
+          "lastSeen": "2026-12-14T02:57:10.611Z",
+          "clientId": "7037e0a8-35eb-4fe6-95d0-6680898dc0db",
+          "avatar": "👩🏼‍🦰"
         }
       },
       "session": {
@@ -449,12 +455,12 @@
         "queuedTaskId": null,
         "round": 1,
         "startedAt": null,
-        "version": 22,
+        "version": 72,
         "sig": "|null",
         "emptySince": null,
         "coffee": null
       },
-      "joinCounter": 2
+      "joinCounter": 5
     },
     "testing": {
       "name": "testing",
@@ -543,6 +549,101 @@
         "round": 1,
         "startedAt": null,
         "version": 17,
+        "sig": "|null",
+        "emptySince": null,
+        "coffee": null
+      },
+      "joinCounter": 1
+    },
+    "local testing": {
+      "name": "local testing",
+      "note": "",
+      "tasks": [
+        {
+          "id": "mxmo2g64",
+          "task": "testing task",
+          "note": "",
+          "assignee": null,
+          "effort": null,
+          "userStories": "",
+          "tags": [],
+          "status": "todo",
+          "completedAt": null,
+          "votes": {},
+          "revealed": false,
+          "history": []
+        },
+        {
+          "id": "mxmo2kc3",
+          "task": "testing task",
+          "note": "",
+          "assignee": null,
+          "effort": null,
+          "userStories": "",
+          "tags": [],
+          "status": "todo",
+          "completedAt": null,
+          "votes": {},
+          "revealed": false,
+          "history": []
+        }
+      ],
+      "settings": {
+        "autoReveal": true,
+        "lateJoiners": true,
+        "coffee": true
+      },
+      "auth": null,
+      "users": {
+        "charlotte": {
+          "joinSeq": 1,
+          "joinedAt": "2026-12-14T02:41:37.231Z",
+          "leftAt": "2026-12-14T02:42:01.805Z",
+          "lastSeen": "2026-12-14T02:42:08.677Z",
+          "avatar": "👩🏼‍🦰",
+          "clientId": "dba4fdf8-9fd7-4749-9c5e-64c7d340d22c"
+        }
+      },
+      "session": {
+        "status": "idle",
+        "currentTaskId": null,
+        "queuedTaskId": null,
+        "round": 1,
+        "startedAt": null,
+        "version": 9,
+        "sig": "|null",
+        "emptySince": null,
+        "coffee": null
+      },
+      "joinCounter": 1
+    },
+    "testing 47": {
+      "name": "testing 47",
+      "note": "",
+      "tasks": [],
+      "settings": {
+        "autoReveal": true,
+        "lateJoiners": true,
+        "coffee": true
+      },
+      "auth": null,
+      "users": {
+        "charl0tte": {
+          "joinSeq": 1,
+          "joinedAt": "2026-12-14T02:50:30.405Z",
+          "leftAt": "2026-12-14T02:51:19.800Z",
+          "lastSeen": "2026-12-14T02:51:59.234Z",
+          "avatar": "👩🏼‍🦰",
+          "clientId": "775a3d99-67df-4f6d-9511-7954ab27cc20"
+        }
+      },
+      "session": {
+        "status": "idle",
+        "currentTaskId": null,
+        "queuedTaskId": null,
+        "round": 1,
+        "startedAt": null,
+        "version": 11,
         "sig": "|null",
         "emptySince": null,
         "coffee": null

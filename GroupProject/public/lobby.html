@@ -68,7 +68,12 @@
       $("proj").textContent = s.project;
       const n = s.participants.length;
       $("count").textContent = n + (n === 1 ? " player" : " players") + " waiting";
-      $("chips").innerHTML = s.participants.map((p) => Shell.chip({ name: p.name, you: p.isYou, host: p.isHost })).join("");
+      $("chips").innerHTML = s.participants.map((p) => Shell.chip({
+        name: p.name,
+        you: p.isYou,
+        host: p.isHost,
+        avatar: p.avatar
+      })).join("");
       $("hostArea").hidden = !s.me.isHost;
       $("guestArea").hidden = s.me.isHost;
       $("waiting").textContent = "Waiting for " + (s.host || "the host") + " to start the game\u2026";

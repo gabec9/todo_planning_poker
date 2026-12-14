@@ -57,7 +57,7 @@
     }
 
     function playersHtml() {
-      return S.participants.map((p) => Shell.chip({ name: p.name, you: p.isYou, host: p.isHost })).join("");
+      return S.participants.map((p) => Shell.chip({ name: p.name, you: p.isYou, host: p.isHost, avatar: p.avatar})).join("");
     }
 
     // The table: everyone in the room, plus anyone who voted and has since left (so results stay complete)
@@ -66,10 +66,11 @@
       if (S.revealed) for (const n of Object.keys(S.votes)) if (!names.includes(n)) names.push(n);
       return `<div class="table">${names.map((n) => {
         const you = n === S.me.name;
-        if (S.revealed) return Shell.tableCard({ name: n, you, state: "revealed", value: S.votes[n] ?? "-" });
+        const avatar = S.participants.find(p => p.name === n)?.avatar;
+        if (S.revealed) return Shell.tableCard({ name: n, you, avatar, state: "revealed", value: S.votes[n] ?? "-" });
         const p = S.participants.find((x) => x.name === n);
         const voted = p && (p.voted || (you && pending !== null));
-        return Shell.tableCard({ name: n, you, state: voted ? "voted" : "down" });
+        return Shell.tableCard({ name: n, you, avatar, state: voted ? "voted" : "down" });
       }).join("")}</div>`;
     }
 

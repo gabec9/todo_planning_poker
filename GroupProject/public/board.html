@@ -196,8 +196,17 @@
 
     function renderPresence() {
       $("presence").innerHTML =
-        project.online.map((n) => Shell.chip({ name: n, you: n === me, host: n === project.session.host })).join("") +
-        (project.offline || []).map((n) => Shell.chip({ name: n, offline: true })).join("");
+        project.online.map((n) => Shell.chip({
+          name: n,
+          you: n === me,
+          host: n === project.session.host,
+          avatar: project.users?.[n]?.avatar
+        })).join("") +
+        (project.offline || []).map((n) => Shell.chip({
+          name: n,
+          offline: true,
+          avatar: project.users?.[n]?.avatar
+        })).join("");
     }
     function renderTagFilter() {
       const tags = project.allTags || [];

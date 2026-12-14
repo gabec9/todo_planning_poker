@@ -240,7 +240,8 @@ function roomState(project, me) {
   const host = actives.length ? actives[0][0] : null;
   const task = currentTask(project);
   const votes = task ? task.votes : {};
-  const participants = actives.map(([name]) => ({
+  const participants = actives.map(([name, player]) => ({
+    avatar: player.avatar || "👨🏻",
     name, isHost: name === host, isYou: name === me, voted: own(votes, name) !== undefined,
   }));
   const revealed = !!(task && task.revealed);
@@ -480,7 +481,12 @@ app.get("/api/project", requireProject, (req, res) => {
 
   // never leak per-tab client ids
   const users = {};
-  for (const [name, u] of Object.entries(project.users)) users[name] = { lastSeen: u.lastSeen };
+  for (const [name, u] of Object.entries(project.users)) {
+  users[name] = {
+    lastSeen: u.lastSeen,
+    avatar: u.avatar || "👨🏻"
+  };
+}
 
   // API-2: session summary so the board buttons can say "Join vote" vs "Revote"
   const actives = activeParticipants(project);
@@ -597,6 +603,16 @@ app.post("/api/room/join", roomMw, requireUser, (req, res) => {
   }
   u.leftAt = null;
   u.lastSeen = iso;
+  const allowedAvatars = [
+  "👨🏻", "👩🏽", "👨🏿‍🦱", "👩🏼‍🦰",
+  "👨🏽‍🦰", "👩🏻‍🦱", "🧑🏽‍💻", "👩🏿‍🦱"
+];
+
+if (allowedAvatars.includes(req.body?.avatar)) {
+  u.avatar = req.body.avatar;
+}
+
+u.avatar = u.avatar || "👨🏻";
   if (req.clientId) u.clientId = req.clientId;
   if (s.status === "idle") { s.status = "lobby"; s.emptySince = null; }
 

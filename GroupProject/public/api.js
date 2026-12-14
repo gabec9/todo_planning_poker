@@ -19,7 +19,12 @@ async function api(path, method = "GET", body) {
       "x-client": clientId(),
       "x-token": sessionStorage.getItem("token") || "",   // API-11: access token of a password-protected game
     },
-    body: body ? JSON.stringify(body) : undefined,
+    body: path === "/api/room/join"
+  ? JSON.stringify({
+      ...body,
+      avatar: sessionStorage.getItem("avatar")
+    })
+  : body ? JSON.stringify(body) : undefined,
   });
   let data = {};
   try { data = await res.json(); } catch (e) { /* empty body */ }

@@ -19,8 +19,12 @@
   // Parses what people type in a tags box: "hw, chore" -> ["hw", "chore"] (the server normalises again)
   Shell.parseTags = (text) => String(text || "").split(",").map((t) => t.trim()).filter(Boolean);
 
-  Shell.chip = ({ name, you, host, offline }) =>
-    `<span class="chip${you ? " is-you" : ""}${offline ? " is-offline" : ""}"${offline ? ' title="offline"' : ""}><img src="${icon("avatar")}" alt=""><span class="name">${esc(name)}${you ? " (you)" : ""}</span>${host ? '<span class="tag">host</span>' : ""}</span>`;
+  Shell.chip = ({ name, you, host, offline, avatar }) =>
+    `<span class="chip${you ? " is-you" : ""}${offline ? " is-offline" : ""}"${offline ? ' title="offline"' : ""}>
+      <span class="player-avatar" aria-hidden="true">${esc(avatar || "👨🏻")}</span>
+      <span class="name">${esc(name)}${you ? " (you)" : ""}</span>
+      ${host ? '<span class="tag">host</span>' : ""}
+    </span>`;
 
   Shell.taskBox = (t) => `
     <div class="task-box">
@@ -32,9 +36,10 @@
     </div>`;
 
   // face: "down" (not voted, white) | "voted" (dark, face-down) | value (revealed)
-  Shell.tableCard = ({ name, you, state, value }) =>
+  Shell.tableCard = ({ name, you, state, value, avatar }) =>
     `<div class="tcard${you ? " is-you" : ""} ${state === "voted" ? "is-voted" : state === "revealed" ? "is-revealed" : ""}">
        <div class="face" aria-label="${esc(name)}: ${state === "revealed" ? "voted " + value : state === "voted" ? "has voted" : "has not voted"}">${state === "revealed" ? esc(value) : ""}</div>
+       <div class="player-avatar" aria-hidden="true">${esc(avatar || "👨🏻")}</div>
        <div class="tname">${esc(name)}${you ? " (you)" : ""}</div></div>`;
 
   Shell.voteCard = (value, selected, extra = "") => {
@@ -101,7 +106,7 @@
       <a class="brand" href="index.html"><img src="images/icons/logo.png" alt=""><span>Deck of<br>Stories</span></a>
       <a class="header-link" href="tutorial.html"${tutorialTarget}>Tutorial</a>
       <div class="player-menu">${user
-        ? `<button class="player-btn" type="button" aria-haspopup="true" aria-expanded="false"><img class="avatar" src="${icon("avatar")}" alt=""><span class="pname">${esc(user)}</span><img class="chev" src="${icon("chevron-down")}" alt=""></button>
+        ? `<button class="player-btn" type="button" aria-haspopup="true" aria-expanded="false"><span class="player-avatar" aria-hidden="true">${esc(sessionStorage.getItem("avatar") || "👨🏻")}</span><span class="pname">${esc(user)}</span><img class="chev" src="${icon("chevron-down")}" alt=""></button>
            <div class="menu" role="menu" hidden>
              <div class="menu-meta">${esc(sess().project)}</div>
              <a role="menuitem" href="board.html">Tasks board</a>
@@ -257,7 +262,7 @@
     }
     const room = Shell.room, people = $("#invPeople", b);
     if (people) people.innerHTML = room && room.participants.length
-      ? room.participants.map((p) => Shell.chip({ name: p.name, you: p.isYou, host: p.isHost })).join("")
+      ? room.participants.map((p) => Shell.chip({ name: p.name, you: p.isYou, host: p.isHost, avatar: p.avatar })).join("")
       : '<span class="muted small">Nobody is in the room yet.</span>';
   };
 
