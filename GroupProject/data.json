@@ -14,7 +14,9 @@
           "status": "done",
           "completedAt": "2026-10-20T15:12:00Z",
           "votes": {},
-          "revealed": false
+          "revealed": false,
+          "tags": [],
+          "history": []
         },
         {
           "id": "cs02",
@@ -26,7 +28,9 @@
           "status": "todo",
           "completedAt": null,
           "votes": {},
-          "revealed": false
+          "revealed": false,
+          "tags": [],
+          "history": []
         },
         {
           "id": "cs03",
@@ -38,7 +42,9 @@
           "status": "todo",
           "completedAt": null,
           "votes": {},
-          "revealed": false
+          "revealed": false,
+          "tags": [],
+          "history": []
         },
         {
           "id": "cs04",
@@ -50,7 +56,9 @@
           "status": "todo",
           "completedAt": null,
           "votes": {},
-          "revealed": false
+          "revealed": false,
+          "tags": [],
+          "history": []
         },
         {
           "id": "cs05",
@@ -62,7 +70,9 @@
           "status": "done",
           "completedAt": "2026-10-21T18:40:00Z",
           "votes": {},
-          "revealed": false
+          "revealed": false,
+          "tags": [],
+          "history": []
         },
         {
           "id": "cs06",
@@ -74,7 +84,9 @@
           "status": "todo",
           "completedAt": null,
           "votes": {},
-          "revealed": false
+          "revealed": false,
+          "tags": [],
+          "history": []
         },
         {
           "id": "mwibyh7z",
@@ -86,23 +98,55 @@
           "status": "done",
           "completedAt": "2026-11-15T21:12:52.364Z",
           "votes": {},
-          "revealed": false
+          "revealed": false,
+          "tags": [],
+          "history": []
         }
       ],
       "users": {
         "Jared": {
-          "lastSeen": "2026-12-04T19:43:19.401Z"
+          "lastSeen": "2026-12-04T19:43:19.401Z",
+          "joinSeq": 0,
+          "joinedAt": null,
+          "leftAt": null
         },
         "Maya": {
-          "lastSeen": "2026-10-23T03:45:00Z"
+          "lastSeen": "2026-10-23T03:45:00Z",
+          "joinSeq": 0,
+          "joinedAt": null,
+          "leftAt": null
         },
         "Jordan": {
-          "lastSeen": "2026-10-22T22:10:00Z"
+          "lastSeen": "2026-10-22T22:10:00Z",
+          "joinSeq": 0,
+          "joinedAt": null,
+          "leftAt": null
         },
         "charlotte": {
-          "lastSeen": "2026-11-15T21:24:09.781Z"
+          "lastSeen": "2026-11-15T21:24:09.781Z",
+          "joinSeq": 0,
+          "joinedAt": null,
+          "leftAt": null
         }
-      }
+      },
+      "auth": null,
+      "settings": {
+        "autoReveal": true,
+        "lateJoiners": true,
+        "coffee": true
+      },
+      "session": {
+        "status": "idle",
+        "currentTaskId": null,
+        "queuedTaskId": null,
+        "round": 1,
+        "startedAt": null,
+        "version": 0,
+        "sig": "",
+        "emptySince": null,
+        "coffee": null
+      },
+      "joinCounter": 0
     },
     "apollo": {
       "name": "Apollo",
@@ -118,7 +162,9 @@
           "status": "done",
           "completedAt": "2026-10-19T14:05:00Z",
           "votes": {},
-          "revealed": false
+          "revealed": false,
+          "tags": [],
+          "history": []
         },
         {
           "id": "ap02",
@@ -130,7 +176,9 @@
           "status": "todo",
           "completedAt": null,
           "votes": {},
-          "revealed": false
+          "revealed": false,
+          "tags": [],
+          "history": []
         },
         {
           "id": "ap03",
@@ -142,7 +190,9 @@
           "status": "todo",
           "completedAt": null,
           "votes": {},
-          "revealed": false
+          "revealed": false,
+          "tags": [],
+          "history": []
         },
         {
           "id": "ap04",
@@ -154,7 +204,9 @@
           "status": "todo",
           "completedAt": null,
           "votes": {},
-          "revealed": false
+          "revealed": false,
+          "tags": [],
+          "history": []
         },
         {
           "id": "ap05",
@@ -166,17 +218,43 @@
           "status": "todo",
           "completedAt": null,
           "votes": {},
-          "revealed": false
+          "revealed": false,
+          "tags": [],
+          "history": []
         }
       ],
       "users": {
         "Rich": {
-          "lastSeen": "2026-10-22T20:00:00Z"
+          "lastSeen": "2026-10-22T20:00:00Z",
+          "joinSeq": 0,
+          "joinedAt": null,
+          "leftAt": null
         },
         "Sam": {
-          "lastSeen": "2026-10-22T19:30:00Z"
+          "lastSeen": "2026-10-22T19:30:00Z",
+          "joinSeq": 0,
+          "joinedAt": null,
+          "leftAt": null
         }
-      }
+      },
+      "auth": null,
+      "settings": {
+        "autoReveal": true,
+        "lateJoiners": true,
+        "coffee": true
+      },
+      "session": {
+        "status": "idle",
+        "currentTaskId": null,
+        "queuedTaskId": null,
+        "round": 1,
+        "startedAt": null,
+        "version": 0,
+        "sig": "",
+        "emptySince": null,
+        "coffee": null
+      },
+      "joinCounter": 0
     },
     "lunch club": {
       "name": "Lunch Club",
@@ -192,7 +270,9 @@
           "status": "done",
           "completedAt": "2026-10-22T12:30:00Z",
           "votes": {},
-          "revealed": false
+          "revealed": false,
+          "tags": [],
+          "history": []
         },
         {
           "id": "lc02",
@@ -204,7 +284,9 @@
           "status": "todo",
           "completedAt": null,
           "votes": {},
-          "revealed": false
+          "revealed": false,
+          "tags": [],
+          "history": []
         },
         {
           "id": "lc03",
@@ -216,20 +298,61 @@
           "status": "todo",
           "completedAt": null,
           "votes": {},
-          "revealed": false
+          "revealed": false,
+          "tags": [],
+          "history": []
         }
       ],
       "users": {
         "Sam": {
-          "lastSeen": "2026-10-22T12:35:00Z"
+          "lastSeen": "2026-10-22T12:35:00Z",
+          "joinSeq": 0,
+          "joinedAt": null,
+          "leftAt": null
         }
-      }
+      },
+      "auth": null,
+      "settings": {
+        "autoReveal": true,
+        "lateJoiners": true,
+        "coffee": true
+      },
+      "session": {
+        "status": "idle",
+        "currentTaskId": null,
+        "queuedTaskId": null,
+        "round": 1,
+        "startedAt": null,
+        "version": 0,
+        "sig": "",
+        "emptySince": null,
+        "coffee": null
+      },
+      "joinCounter": 0
     },
     "empty sandbox": {
       "name": "Empty Sandbox",
       "note": "",
       "tasks": [],
-      "users": {}
+      "users": {},
+      "auth": null,
+      "settings": {
+        "autoReveal": true,
+        "lateJoiners": true,
+        "coffee": true
+      },
+      "session": {
+        "status": "idle",
+        "currentTaskId": null,
+        "queuedTaskId": null,
+        "round": 1,
+        "startedAt": null,
+        "version": 0,
+        "sig": "",
+        "emptySince": null,
+        "coffee": null
+      },
+      "joinCounter": 0
     },
     "very very cool test": {
       "name": "very very cool test",
@@ -245,14 +368,187 @@
           "status": "todo",
           "completedAt": null,
           "votes": {},
-          "revealed": false
+          "revealed": false,
+          "tags": [],
+          "history": []
         }
       ],
       "users": {
         "ooga booga": {
-          "lastSeen": "2026-11-20T19:33:27.674Z"
+          "lastSeen": "2026-11-20T19:33:27.674Z",
+          "joinSeq": 0,
+          "joinedAt": null,
+          "leftAt": null
         }
-      }
+      },
+      "auth": null,
+      "settings": {
+        "autoReveal": true,
+        "lateJoiners": true,
+        "coffee": true
+      },
+      "session": {
+        "status": "idle",
+        "currentTaskId": null,
+        "queuedTaskId": null,
+        "round": 1,
+        "startedAt": null,
+        "version": 0,
+        "sig": "",
+        "emptySince": null,
+        "coffee": null
+      },
+      "joinCounter": 0
+    },
+    "test": {
+      "name": "test",
+      "note": "",
+      "tasks": [
+        {
+          "id": "mxmmzbst",
+          "task": "testing task",
+          "note": "",
+          "assignee": null,
+          "effort": 8,
+          "userStories": "",
+          "tags": [],
+          "status": "todo",
+          "completedAt": null,
+          "votes": {},
+          "revealed": false,
+          "history": [
+            {
+              "round": 1,
+              "votes": {
+                "charlotte": 3
+              },
+              "average": 3,
+              "agreedEffort": 8
+            }
+          ]
+        }
+      ],
+      "settings": {
+        "autoReveal": true,
+        "lateJoiners": true,
+        "coffee": true
+      },
+      "auth": null,
+      "users": {
+        "charlotte": {
+          "joinSeq": 2,
+          "joinedAt": "2026-12-14T02:24:42.200Z",
+          "leftAt": "2026-12-14T02:24:47.805Z",
+          "lastSeen": "2026-12-14T02:25:48.585Z",
+          "clientId": "1a99d498-d381-4802-a4ce-e109c215d839"
+        }
+      },
+      "session": {
+        "status": "idle",
+        "currentTaskId": null,
+        "queuedTaskId": null,
+        "round": 1,
+        "startedAt": null,
+        "version": 22,
+        "sig": "|null",
+        "emptySince": null,
+        "coffee": null
+      },
+      "joinCounter": 2
+    },
+    "testing": {
+      "name": "testing",
+      "note": "",
+      "tasks": [
+        {
+          "id": "mxmn61ya",
+          "task": "testing",
+          "note": "",
+          "assignee": null,
+          "effort": null,
+          "userStories": "",
+          "tags": [],
+          "status": "todo",
+          "completedAt": null,
+          "votes": {},
+          "revealed": false,
+          "history": []
+        },
+        {
+          "id": "mxmn635i",
+          "task": "test",
+          "note": "",
+          "assignee": null,
+          "effort": null,
+          "userStories": "",
+          "tags": [],
+          "status": "todo",
+          "completedAt": null,
+          "votes": {},
+          "revealed": false,
+          "history": []
+        }
+      ],
+      "settings": {
+        "autoReveal": true,
+        "lateJoiners": true,
+        "coffee": true
+      },
+      "auth": null,
+      "users": {
+        "charlotte": {
+          "lastSeen": "2026-12-14T02:23:43.392Z",
+          "joinSeq": 1,
+          "joinedAt": "2026-12-14T02:16:32.172Z",
+          "leftAt": "2026-12-14T02:24:13.392Z",
+          "clientId": "0d2f2bc7-2316-47a1-8602-7193e31e4275"
+        }
+      },
+      "session": {
+        "status": "playing",
+        "currentTaskId": "mxmn61ya",
+        "queuedTaskId": null,
+        "round": 1,
+        "startedAt": "2026-12-14T02:16:41.391Z",
+        "version": 9,
+        "sig": "|null",
+        "emptySince": 1797215053392,
+        "coffee": null
+      },
+      "joinCounter": 1
+    },
+    "testing 23": {
+      "name": "testing 23",
+      "note": "",
+      "tasks": [],
+      "settings": {
+        "autoReveal": true,
+        "lateJoiners": true,
+        "coffee": true
+      },
+      "auth": null,
+      "users": {
+        "charlotte": {
+          "joinSeq": 1,
+          "joinedAt": "2026-12-14T02:21:36.599Z",
+          "leftAt": "2026-12-14T02:22:18.450Z",
+          "lastSeen": "2026-12-14T02:23:03.513Z",
+          "clientId": "bf25a0e8-5e6c-42a7-8dd0-82899af4e5e0"
+        }
+      },
+      "session": {
+        "status": "idle",
+        "currentTaskId": null,
+        "queuedTaskId": null,
+        "round": 1,
+        "startedAt": null,
+        "version": 17,
+        "sig": "|null",
+        "emptySince": null,
+        "coffee": null
+      },
+      "joinCounter": 1
     }
-  }
+  },
+  "secret": "aa436fe0a8bfb7b241a7810840bc60bc66126570ce253db0ee3c2f0dd086a7a1"
 }
