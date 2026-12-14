@@ -134,7 +134,7 @@
     const f = document.createElement("footer");
     f.className = "app-footer";
     f.innerHTML = `<div class="app-footer-inner">
-      <button class="foot-cell foot-coffee" type="button" aria-label="Coffee break"${Shell.opts.room ? "" : ' disabled title="Coffee breaks happen inside a game"'}><img src="${icon("coffee")}" alt=""></button>
+      <button class="foot-cell foot-coffee" type="button" aria-label="Coffee break"${Shell.opts.room ? "" : ' disabled title="Coffee breaks happen inside a game"'}><img src="${icon("coffee")}" alt=""> Coffee Break</button>
       <button class="foot-cell foot-invite" type="button">Invite Players</button>
       <button class="foot-cell foot-tasks" type="button">Tasks <img src="${icon("tasks-list")}" alt=""></button></div>`;
     document.body.append(f);

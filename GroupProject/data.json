@@ -441,26 +441,26 @@
       "auth": null,
       "users": {
         "charlotte": {
-          "joinSeq": 5,
-          "joinedAt": "2026-12-14T02:55:33.455Z",
-          "leftAt": "2026-12-14T02:57:40.611Z",
-          "lastSeen": "2026-12-14T02:57:10.611Z",
-          "clientId": "7037e0a8-35eb-4fe6-95d0-6680898dc0db",
+          "joinSeq": 6,
+          "joinedAt": "2026-12-14T03:09:17.201Z",
+          "leftAt": null,
+          "lastSeen": "2026-12-14T03:12:20.923Z",
+          "clientId": "691f95ab-d764-49e3-8e71-16f718f2a07b",
           "avatar": "👩🏼‍🦰"
         }
       },
       "session": {
-        "status": "idle",
-        "currentTaskId": null,
+        "status": "playing",
+        "currentTaskId": "mxmo5i5u",
         "queuedTaskId": null,
         "round": 1,
-        "startedAt": null,
-        "version": 72,
-        "sig": "|null",
+        "startedAt": "2026-12-14T03:09:18.431Z",
+        "version": 84,
+        "sig": "charlotte|charlotte",
         "emptySince": null,
         "coffee": null
       },
-      "joinCounter": 5
+      "joinCounter": 6
     },
     "testing": {
       "name": "testing",
