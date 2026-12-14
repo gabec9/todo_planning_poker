@@ -1,4 +1,4 @@
-# Planning Poker
+# Deck of Stories
 
     npm install
     npm start        # http://localhost:3000

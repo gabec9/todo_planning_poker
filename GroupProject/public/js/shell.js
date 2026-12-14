@@ -71,7 +71,7 @@
     h.className = "app-header";
     const tutorialTarget = Shell.opts.room ? ' target="_blank"' : "";   // keep your seat in the room while reading
     h.innerHTML = `<div class="app-header-inner">
-      <a class="brand" href="index.html"><img src="${icon("logo")}" alt=""><span>Planning<br>Poker</span></a>
+      <a class="brand" href="index.html"><img src="images/icons/logo.png" alt=""><span>Deck of<br>Stories</span></a>
       <a class="header-link" href="tutorial.html"${tutorialTarget}>Tutorial</a>
       <div class="player-menu">${user
         ? `<button class="player-btn" type="button" aria-haspopup="true" aria-expanded="false"><img class="avatar" src="${icon("avatar")}" alt=""><span class="pname">${esc(user)}</span><img class="chev" src="${icon("chevron-down")}" alt=""></button>
