@@ -37,8 +37,35 @@
        <div class="face" aria-label="${esc(name)}: ${state === "revealed" ? "voted " + value : state === "voted" ? "has voted" : "has not voted"}">${state === "revealed" ? esc(value) : ""}</div>
        <div class="tname">${esc(name)}${you ? " (you)" : ""}</div></div>`;
 
-  Shell.voteCard = (value, selected, extra = "") =>
-    `<button type="button" class="vote-card ${extra}" data-card="${value}" aria-pressed="${selected ? "true" : "false"}">${value}</button>`;
+  Shell.voteCard = (value, selected, extra = "") => {
+  const suits = ["♥", "♠", "♦", "♣"];
+  const cards = [0, 1, 2, 3, 5, 8, 13, 21, 40];
+
+  const suit = suits[cards.indexOf(Number(value)) % 4] || "♠";
+
+  const color =
+    suit === "♥" || suit === "♦" ? "red" : "black";
+
+  return `
+    <button
+      type="button"
+      class="vote-card ${extra} suit-${color}"
+      data-card="${value}"
+      aria-label="Estimate ${value}"
+      aria-pressed="${selected ? "true" : "false"}">
+
+      <span class="card-corner top" aria-hidden="true">
+        ${value}<br>${suit}
+      </span>
+
+      <span class="card-value">${value}</span>
+
+      <span class="card-corner bottom" aria-hidden="true">
+        ${value}<br>${suit}
+      </span>
+
+    </button>`;
+};
 
   Shell.taskItem = (project, t, { href } = {}) => {
     const inner = `<div class="ti-id"><span>${esc(Shell.taskNo(project, t))}</span>${t.effort != null ? `<span class="est">Est. ${esc(t.effort)}</span>` : ""}</div>

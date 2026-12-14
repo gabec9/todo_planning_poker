@@ -275,3 +275,223 @@ table.effort td:not(:first-child), table.effort th:not(:first-child) { text-alig
   .detail { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } .switch::after, .tcard .face { transition: none; } }
+
+/* ---------- Red, White and Black Theme ---------- */
+
+:root {
+  --poker-red: #b91c36;
+  --poker-dark-red: #8f1428;
+  --poker-black: #18181b;
+  --poker-background: #f8f5f5;
+
+  --gray-900: #18181b;
+  --slate-900: #b91c36;
+  --slate-100: #fff0f2;
+  --face-down: #b91c36;
+  --radius-control: 8px;
+}
+
+body {
+  background: var(--poker-background);
+}
+
+/* Header and footer */
+
+.app-header,
+.app-footer {
+  background: var(--poker-black);
+  color: white;
+  border-color: var(--poker-red);
+}
+
+.app-header .brand img,
+.player-btn .chev,
+.app-footer img {
+  filter: brightness(0) invert(1);
+}
+
+.menu {
+  color: var(--poker-black);
+}
+
+.foot-cell {
+  color: white;
+}
+
+.foot-cell:hover,
+.foot-cell.is-active {
+  background: var(--poker-red);
+}
+
+/* Buttons */
+
+.btn {
+  font-weight: 600;
+  transition: background 0.2s;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--poker-dark-red);
+}
+
+.btn-secondary {
+  background: white;
+  border-color: var(--poker-black);
+}
+
+/* Task panels */
+
+.task-box,
+.task-item,
+.card-modal {
+  background: white;
+  border-color: #ded9da;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+}
+
+.task-box .tb-label {
+  color: var(--poker-red);
+}
+/* ---------- Playing Card Design ---------- */
+
+.vote-row {
+  justify-content: center;
+  gap: 10px;
+  padding-top: 16px;
+}
+
+.vote-card {
+  position: relative;
+  flex: 0 0 68px;
+  width: 68px;
+  height: 104px;
+  background: white;
+  border: 1px solid #d4d4d8;
+  border-radius: 8px;
+  box-shadow: 0 3px 6px rgba(0,0,0,0.12);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.vote-card.suit-red {
+  color: var(--poker-red);
+}
+
+.vote-card.suit-black {
+  color: var(--poker-black);
+}
+
+.card-value {
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.card-corner {
+  position: absolute;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.card-corner.top {
+  top: 7px;
+  left: 7px;
+}
+
+.card-corner.bottom {
+  bottom: 7px;
+  right: 7px;
+  transform: rotate(180deg);
+}
+
+/* Hovering over a card */
+
+.vote-card:hover:not(:disabled) {
+  background: white;
+  transform: translateY(-5px);
+  box-shadow: 0 6px 12px rgba(0,0,0,0.15);
+}
+
+/* Selected card */
+
+.vote-card[aria-pressed="true"],
+.vote-card[aria-pressed="true"]:hover:not(:disabled) {
+  background: #fff0f2;
+  color: var(--poker-red);
+  border-color: var(--poker-red);
+  outline: 2px solid var(--poker-red);
+  transform: translateY(-8px);
+}
+
+.vote-card[aria-pressed="true"]::after {
+  display: none;
+}
+
+/* Smaller cards on the results page */
+
+.vote-card.mini {
+  flex: 0 0 54px;
+  width: 54px;
+  height: 78px;
+}
+
+.vote-card.mini .card-value {
+  font-size: 21px;
+}
+
+.vote-card.mini .card-corner {
+  font-size: 9px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vote-card {
+    transition: none;
+  }
+}
+/* ---------- Face-down Playing Cards ---------- */
+
+.table {
+  background: #27272a;
+  border-radius: 16px;
+  padding: 24px;
+}
+
+.tcard .face {
+  position: relative;
+  width: 56px;
+  height: 80px;
+  border: 2px solid white;
+  border-radius: 7px;
+  background: white;
+  box-shadow: 0 3px 8px rgba(0,0,0,0.2);
+}
+
+.tcard .tname,
+.tcard.is-you .tname {
+  color: white;
+}
+
+/* Player has voted */
+
+.tcard.is-voted .face {
+  background-color: var(--poker-red);
+  background-image: repeating-conic-gradient(
+    rgba(255,255,255,0.22) 0% 25%,
+    transparent 0% 50%
+  );
+  background-size: 12px 12px;
+  box-shadow: inset 0 0 0 4px white;
+}
+
+.tcard.is-voted .face::after {
+  content: "♠";
+  color: white;
+  font-size: 30px;
+}
+
+/* Revealed card */
+
+.tcard.is-revealed .face {
+  background: white;
+  color: var(--poker-red);
+}
